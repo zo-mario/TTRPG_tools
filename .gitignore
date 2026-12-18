@@ -1,0 +1,33 @@
+# Ambienti virtuali Python
+.venv/
+venv/
+env/
+
+# Cache e file compilati Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# File di sistema e editor
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Stato locale della sessione (evita di committare dati di gioco personali)
+data/*
+!data/.gitkeep
+
+# Asset locali (evita di caricare per sbaglio immagini/mappe coperte da copyright)
+assets/backgrounds/*
+!assets/backgrounds/.gitkeep
+assets/maps/*
+!assets/maps/.gitkeep
+assets/tokens/*
+!assets/tokens/.gitkeep
