@@ -1,0 +1,87 @@
+"""Gestione connessioni WebSocket e broadcast in tempo reale tra GM e Display."""
+
+from typing import Literal
+
+from fastapi import WebSocket
+
+from app.models import SessionState
+
+ClientRole = Literal["gm", "display"]
+
+
+class ConnectionManager:
+    """Tiene traccia dei client WebSocket suddivisi per ruolo (gm / display)."""
+
+    def __init__(self) -> None:
+        self._gm_clients: set[WebSocket] = set()
+        self._display_clients: set[WebSocket] = set()
+
+    @property
+    def display_count(self) -> int:
+        """Numero di finestre Schermo Giocatori attualmente connesse."""
+        return len(self._display_clients)
+
+    @property
+    def gm_count(self) -> int:
+        """Numero di Console Master attualmente connesse."""
+        return len(self._gm_clients)
+
+    async def connect(self, websocket: WebSocket, role: ClientRole) -> None:
+        """Accetta una connessione WebSocket e la registra nel gruppo corretto."""
+        await websocket.accept()
+        self._bucket(role).add(websocket)
+
+    def disconnect(self, websocket: WebSocket, role: ClientRole) -> None:
+        """Rimuove una connessione chiusa dal registro."""
+        self._bucket(role).discard(websocket)
+
+    async def send_state_to_one(
+        self, websocket: WebSocket, role: ClientRole, state: SessionState
+    ) -> None:
+        """Invia lo stato iniziale a un singolo client appena connesso."""
+        payload = self._build_message(role, state)
+        await websocket.send_json(payload)
+
+    async def broadcast_state(self, state: SessionState) -> None:
+        """Trasmette lo stato aggiornato a tutti i client connessi."""
+        await self._broadcast_role("gm", state)
+        await self._broadcast_role("display", state)
+
+    async def broadcast_presence(self, state: SessionState) -> None:
+        """Aggiorna le Console Master quando uno schermo giocatori si connette/disconnette."""
+        await self._broadcast_role("gm", state)
+
+    async def _broadcast_role(self, role: ClientRole, state: SessionState) -> None:
+        clients = list(self._bucket(role))
+        if not clients:
+            return
+
+        message = self._build_message(role, state)
+        stale: list[WebSocket] = []
+
+        for ws in clients:
+            try:
+                await ws.send_json(message)
+            except Exception:
+                stale.append(ws)
+
+        for ws in stale:
+            self.disconnect(ws, role)
+
+    def _build_message(self, role: ClientRole, state: SessionState) -> dict:
+        if role == "display":
+            return {
+                "type": "state",
+                "state": state.to_display_payload(),
+            }
+        return {
+            "type": "state",
+            "state": state.to_gm_payload(),
+            "meta": {
+                "display_clients": self.display_count,
+                "gm_clients": self.gm_count,
+            },
+        }
+
+    def _bucket(self, role: ClientRole) -> set[WebSocket]:
+        return self._display_clients if role == "display" else self._gm_clients

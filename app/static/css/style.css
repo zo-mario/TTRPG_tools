@@ -1,16 +1,16 @@
 /* ==========================================================================
-   Daggerheart Dual-Screen Table — Foglio di stile base (tema scuro minimale)
+   Daggerheart Dual-Screen Table — Foglio di stile (tema scuro minimale)
    ========================================================================== */
 
 :root {
-  --bg-page: #0e1015;
-  --bg-surface: #171a22;
-  --bg-surface-alt: #1f2430;
-  --border: #2c3344;
-  --text-primary: #f2f4f8;
-  --text-secondary: #a4adc0;
-  --accent-fear: #d9485f;
-  --accent-fear-soft: rgba(217, 72, 95, 0.18);
+  --bg-page: #0c0e13;
+  --bg-surface: #151922;
+  --bg-surface-alt: #1d2230;
+  --border: #2a3142;
+  --text-primary: #f3f5f9;
+  --text-secondary: #9ea8bd;
+  --accent-fear: #e0485e;
+  --accent-fear-glow: rgba(224, 72, 94, 0.25);
   --accent-primary: #4c8bf5;
   --accent-pg: #38bdf8;
   --accent-enemy: #ef4444;
@@ -33,12 +33,426 @@ body {
   line-height: 1.4;
 }
 
-.placeholder-box {
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+/* --------------------------------------------------------------------------
+   Elementi base UI (pulsanti, input, badge)
+   -------------------------------------------------------------------------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.55rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-surface-alt);
+  color: var(--text-primary);
+  font-size: 0.92rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.btn:hover {
+  background: #272e40;
+  border-color: #3d4862;
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn-primary,
+.btn.is-active {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: #ffffff;
+}
+
+.btn-secondary {
+  background: var(--bg-surface-alt);
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.btn-sm {
+  padding: 0.35rem 0.65rem;
+  font-size: 0.82rem;
+}
+
+.btn-fear-step {
+  min-width: 64px;
+  padding: 0.7rem 1rem;
+  font-size: 1.15rem;
+  border-color: rgba(224, 72, 94, 0.45);
+  background: rgba(224, 72, 94, 0.14);
+}
+
+.btn-fear-step:hover {
+  background: rgba(224, 72, 94, 0.28);
+  border-color: var(--accent-fear);
+}
+
+.input {
+  width: 100%;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-page);
+  color: var(--text-primary);
+  font-size: 0.95rem;
+}
+
+.input:focus {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
+}
+
+.badge,
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+
+.status-online {
+  color: #86efac;
+  border-color: rgba(34, 197, 94, 0.4);
+  background: rgba(34, 197, 94, 0.12);
+}
+
+.status-offline {
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.4);
+  background: rgba(239, 68, 68, 0.12);
+}
+
+/* --------------------------------------------------------------------------
+   Console Master (/gm)
+   -------------------------------------------------------------------------- */
+
+.gm-body {
   min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.gm-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1.25rem;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.gm-header-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.gm-header h1 {
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.gm-layout {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(290px, 340px) 1fr;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  max-width: 1500px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+@media (max-width: 900px) {
+  .gm-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.gm-sidebar,
+.gm-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.panel-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.panel-title {
+  font-size: 0.88rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+}
+
+.mode-switcher {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.45rem;
+}
+
+.mode-btn {
+  font-size: 0.84rem;
+  padding: 0.55rem 0.4rem;
+}
+
+.fear-control-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.gm-fear-number {
+  flex: 1;
+  text-align: center;
+  font-size: 2.8rem;
+  font-weight: 800;
+  color: var(--accent-fear);
+  font-variant-numeric: tabular-nums;
+}
+
+.inline-form {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.control-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.toggle-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent-primary);
+}
+
+.size-selector {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.field-label {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.4rem;
+}
+
+/* Anteprima live nella Console Master */
+.preview-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #08090d;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.preview-scene-note {
+  color: var(--text-secondary);
+  font-size: 0.88rem;
+  text-align: center;
+  padding: 1rem;
+}
+
+/* --------------------------------------------------------------------------
+   Schermo Giocatori (/display) + Widget Punti Paura condiviso con l'anteprima
+   -------------------------------------------------------------------------- */
+
+.display-body {
+  overflow: hidden;
+  background: #07080c;
+  user-select: none;
+}
+
+.display-stage {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  background: radial-gradient(circle at center, #141722 0%, #07080c 72%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.display-scene-layer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Widget Paura: stile base */
+.fear-widget {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.75rem;
-  color: var(--text-secondary);
+  gap: 0.55rem;
+  z-index: 20;
+  transition: opacity 0.2s ease;
 }
+
+.fear-widget.is-hidden {
+  display: none;
+}
+
+.fear-label {
+  font-weight: 700;
+  letter-spacing: 0.28em;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+}
+
+.fear-number {
+  font-weight: 800;
+  line-height: 1;
+  color: var(--accent-fear);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 28px var(--accent-fear-glow);
+}
+
+.fear-pips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.45rem;
+  max-width: 24rem;
+}
+
+.fear-pips.is-hidden {
+  display: none;
+}
+
+.fear-pip {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent-fear);
+  box-shadow: 0 0 10px var(--accent-fear-glow);
+}
+
+.fear-pip-extra {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+  margin-left: 0.2rem;
+}
+
+/* Modalità "Solo Paura" sullo schermo intero */
+.display-stage[data-mode="fear"] .fear-widget.fear-size-sm .fear-label { font-size: 1.1rem; }
+.display-stage[data-mode="fear"] .fear-widget.fear-size-sm .fear-number { font-size: 6rem; }
+
+.display-stage[data-mode="fear"] .fear-widget.fear-size-md .fear-label { font-size: 1.4rem; }
+.display-stage[data-mode="fear"] .fear-widget.fear-size-md .fear-number { font-size: 9.5rem; }
+.display-stage[data-mode="fear"] .fear-widget.fear-size-md .fear-pip { width: 16px; height: 16px; }
+
+.display-stage[data-mode="fear"] .fear-widget.fear-size-lg .fear-label { font-size: 1.75rem; }
+.display-stage[data-mode="fear"] .fear-widget.fear-size-lg .fear-number { font-size: 13.5rem; }
+.display-stage[data-mode="fear"] .fear-widget.fear-size-lg .fear-pip { width: 20px; height: 20px; }
+
+/* Modalità Narrativa / Combattimento: overlay discreto in alto a destra */
+.display-stage:not([data-mode="fear"]) .fear-widget,
+.preview-stage:not([data-mode="fear"]) .fear-widget {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  background: rgba(11, 13, 19, 0.82);
+  border: 1px solid rgba(224, 72, 94, 0.45);
+  border-radius: 12px;
+  padding: 0.65rem 1rem;
+  backdrop-filter: blur(6px);
+  gap: 0.3rem;
+}
+
+.display-stage:not([data-mode="fear"]) .fear-widget.fear-size-sm .fear-label { font-size: 0.7rem; }
+.display-stage:not([data-mode="fear"]) .fear-widget.fear-size-sm .fear-number { font-size: 1.8rem; }
+.display-stage:not([data-mode="fear"]) .fear-widget.fear-size-sm .fear-pip { width: 7px; height: 7px; }
+
+.display-stage:not([data-mode="fear"]) .fear-widget.fear-size-md .fear-label { font-size: 0.8rem; }
+.display-stage:not([data-mode="fear"]) .fear-widget.fear-size-md .fear-number { font-size: 2.6rem; }
+.display-stage:not([data-mode="fear"]) .fear-widget.fear-size-md .fear-pip { width: 9px; height: 9px; }
+
+.display-stage:not([data-mode="fear"]) .fear-widget.fear-size-lg .fear-label { font-size: 0.95rem; }
+.display-stage:not([data-mode="fear"]) .fear-widget.fear-size-lg .fear-number { font-size: 3.6rem; }
+.display-stage:not([data-mode="fear"]) .fear-widget.fear-size-lg .fear-pip { width: 11px; height: 11px; }
+
+/* Scala ridotta per l'anteprima dentro la Console Master */
+.preview-stage[data-mode="fear"] .fear-label { font-size: 0.75rem; }
+.preview-stage[data-mode="fear"] .fear-number { font-size: 3.5rem; }
+.preview-stage[data-mode="fear"] .fear-pip { width: 8px; height: 8px; }
+
+.preview-stage:not([data-mode="fear"]) .fear-widget {
+  top: 0.6rem;
+  right: 0.6rem;
+  padding: 0.35rem 0.6rem;
+}
+.preview-stage:not([data-mode="fear"]) .fear-label { font-size: 0.55rem; }
+.preview-stage:not([data-mode="fear"]) .fear-number { font-size: 1.3rem; }
+.preview-stage:not([data-mode="fear"]) .fear-pip { width: 5px; height: 5px; }
