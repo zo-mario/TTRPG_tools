@@ -4,7 +4,7 @@ from typing import Literal
 
 from fastapi import WebSocket
 
-from app.models import SessionState
+from app.models import MapRuler, SessionState, Token
 
 ClientRole = Literal["gm", "display"]
 
@@ -47,11 +47,55 @@ class ConnectionManager:
         await self._broadcast_role("gm", state)
         await self._broadcast_role("display", state)
 
+    async def broadcast_token_move(self, token: Token) -> None:
+        """Invia un aggiornamento leggero solo coordinate (niente payload completo)."""
+        message = {
+            "type": "token_move",
+            "id": token.id,
+            "x": token.x,
+            "y": token.y,
+        }
+        await self._send_raw_to_role("gm", message)
+        # Rispetta la privacy: i token nascosti non vengono mai inviati allo schermo giocatori
+        if token.visible:
+            await self._send_raw_to_role("display", message)
+
+    async def broadcast_ruler_move(self, ruler: MapRuler | None) -> None:
+        """Invia un aggiornamento leggero dedicato al solo righello di misurazione."""
+        gm_msg = {
+            "type": "ruler_move",
+            "ruler": ruler.model_dump() if ruler is not None else None,
+        }
+        display_ruler = (
+            ruler.model_dump()
+            if (ruler is not None and ruler.visible_to_players)
+            else None
+        )
+        display_msg = {
+            "type": "ruler_move",
+            "ruler": display_ruler,
+        }
+        await self._send_raw_to_role("gm", gm_msg)
+        await self._send_raw_to_role("display", display_msg)
+
     async def broadcast_presence(
         self, state: SessionState, exclude: WebSocket | None = None
     ) -> None:
         """Aggiorna le Console Master quando cambia il numero di client connessi."""
         await self._broadcast_role("gm", state, exclude=exclude)
+
+    async def _send_raw_to_role(self, role: ClientRole, message: dict) -> None:
+        clients = list(self._bucket(role))
+        if not clients:
+            return
+        stale: list[WebSocket] = []
+        for ws in clients:
+            try:
+                await ws.send_json(message)
+            except Exception:
+                stale.append(ws)
+        for ws in stale:
+            self.disconnect(ws, role)
 
     async def broadcast_shutdown(self) -> None:
         """Notifica tutte le finestre aperte (GM e Display) che il server sta per spegnersi."""

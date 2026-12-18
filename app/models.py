@@ -290,6 +290,26 @@ class TokenUpdateRequest(BaseModel):
     diameter_ft: float | None = Field(default=None, ge=1.0, le=60.0)
     visible: bool | None = None
     statuses: list[str] | None = None
+    persist: bool = True
+
+    def is_position_only(self) -> bool:
+        """True se la richiesta modifica esclusivamente le coordinate (x, y)."""
+        has_coords = self.x is not None or self.y is not None
+        other_changed = any(
+            [
+                self.name is not None,
+                self.kind is not None,
+                self.color is not None,
+                self.icon is not None,
+                self.clear_icon,
+                self.image is not None,
+                self.clear_image,
+                self.diameter_ft is not None,
+                self.visible is not None,
+                self.statuses is not None,
+            ]
+        )
+        return has_coords and not other_changed
 
     @field_validator("icon")
     @classmethod

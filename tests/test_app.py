@@ -216,7 +216,7 @@ def test_map_scale_and_ruler_visibility_sync(tmp_path: Path) -> None:
         assert msg_display["state"]["map_scale_width"] == 40
         assert msg_display["state"]["map_scale_unit"] == "m"
 
-        # Righello pubblico
+        # Righello pubblico: invia messaggio leggero `ruler_move` a GM e Display
         res_pub = client.put(
             "/api/ruler",
             json={
@@ -232,8 +232,10 @@ def test_map_scale_and_ruler_visibility_sync(tmp_path: Path) -> None:
         assert res_pub.status_code == 200
         msg_display = ws_display.receive_json()
         msg_gm = ws_gm.receive_json()
-        assert msg_display["state"]["ruler"] is not None
-        assert msg_gm["state"]["ruler"]["x2"] == 0.6
+        assert msg_display["type"] == "ruler_move"
+        assert msg_display["ruler"] is not None
+        assert msg_gm["type"] == "ruler_move"
+        assert msg_gm["ruler"]["x2"] == 0.6
 
         # Righello privato del GM: filtrato sullo schermo giocatori
         res_priv = client.put(
@@ -251,14 +253,101 @@ def test_map_scale_and_ruler_visibility_sync(tmp_path: Path) -> None:
         assert res_priv.status_code == 200
         msg_display = ws_display.receive_json()
         msg_gm = ws_gm.receive_json()
-        assert msg_display["state"]["ruler"] is None
-        assert msg_gm["state"]["ruler"] is not None
+        assert msg_display == {"type": "ruler_move", "ruler": None}
+        assert msg_gm["type"] == "ruler_move"
+        assert msg_gm["ruler"] is not None
 
         assert client.put("/api/ruler", json={"ruler": None}).status_code == 200
         msg_display = ws_display.receive_json()
         msg_gm = ws_gm.receive_json()
-        assert msg_display["state"]["ruler"] is None
-        assert msg_gm["state"]["ruler"] is None
+        assert msg_display == {"type": "ruler_move", "ruler": None}
+        assert msg_gm == {"type": "ruler_move", "ruler": None}
+
+
+def test_token_move_delta_and_deferred_disk_persistence(tmp_path: Path) -> None:
+    client, _, state_file = _make_client(tmp_path)
+
+    with (
+        client.websocket_connect("/ws?role=display") as ws_display,
+        client.websocket_connect("/ws?role=gm") as ws_gm,
+    ):
+        ws_display.receive_json()
+        ws_gm.receive_json()
+
+        r_vis = client.post(
+            "/api/tokens",
+            json={"name": "Lyra", "kind": "pg", "x": 0.2, "y": 0.2, "visible": True},
+        )
+        vis_id = r_vis.json()["token"]["id"]
+        ws_display.receive_json()
+        ws_gm.receive_json()
+
+        r_hid = client.post(
+            "/api/tokens",
+            json={"name": "Ombra", "kind": "enemy", "x": 0.8, "y": 0.8, "visible": False},
+        )
+        hid_id = r_hid.json()["token"]["id"]
+        ws_display.receive_json()
+        ws_gm.receive_json()
+
+        # Frame intermedio di drag (persist=False): delta leggero e nessuna scrittura su disco
+        r_drag = client.patch(
+            f"/api/tokens/{vis_id}",
+            json={"x": 0.42, "y": 0.77, "persist": False},
+        )
+        assert r_drag.status_code == 200
+        assert ws_display.receive_json() == {
+            "type": "token_move",
+            "id": vis_id,
+            "x": 0.42,
+            "y": 0.77,
+        }
+        assert ws_gm.receive_json() == {
+            "type": "token_move",
+            "id": vis_id,
+            "x": 0.42,
+            "y": 0.77,
+        }
+
+        saved_mid = json.loads(state_file.read_text(encoding="utf-8"))
+        saved_lyra = next(t for t in saved_mid["tokens"] if t["id"] == vis_id)
+        assert saved_lyra["x"] == 0.2 and saved_lyra["y"] == 0.2
+
+        # Movimento di un token nascosto: notificato SOLO al GM, mai al Display
+        r_hid_move = client.patch(
+            f"/api/tokens/{hid_id}",
+            json={"x": 0.15, "y": 0.25, "persist": False},
+        )
+        assert r_hid_move.status_code == 200
+        assert ws_gm.receive_json() == {
+            "type": "token_move",
+            "id": hid_id,
+            "x": 0.15,
+            "y": 0.25,
+        }
+
+        # Rilascio finale del token visibile (persist=True): salva su disco e arriva subito al Display
+        r_drop = client.patch(
+            f"/api/tokens/{vis_id}",
+            json={"x": 0.88, "y": 0.91, "persist": True},
+        )
+        assert r_drop.status_code == 200
+        assert ws_display.receive_json() == {
+            "type": "token_move",
+            "id": vis_id,
+            "x": 0.88,
+            "y": 0.91,
+        }
+        assert ws_gm.receive_json() == {
+            "type": "token_move",
+            "id": vis_id,
+            "x": 0.88,
+            "y": 0.91,
+        }
+
+        saved_end = json.loads(state_file.read_text(encoding="utf-8"))
+        saved_lyra_end = next(t for t in saved_end["tokens"] if t["id"] == vis_id)
+        assert saved_lyra_end["x"] == 0.88 and saved_lyra_end["y"] == 0.91
 
 
 def test_shutdown_endpoint_broadcasts_and_triggers_callback(tmp_path: Path) -> None:

@@ -191,7 +191,9 @@ class StateStore:
         if payload.statuses is not None:
             token.statuses = payload.statuses
 
-        self.save()
+        # Durante i frame intermedi del drag (persist=False) evita I/O sincrono su disco
+        if payload.persist:
+            self.save()
         return token
 
     def remove_token(self, token_id: str) -> bool:

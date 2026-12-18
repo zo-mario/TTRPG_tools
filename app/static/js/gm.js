@@ -626,11 +626,13 @@ function attachTokenDragHandlers(el, tokenId) {
     el.style.top = `${normY * 100}%`;
 
     const now = performance.now();
-    if (draggingState.moved && now - draggingState.lastSentAt > 80) {
+    if (draggingState.moved && now - draggingState.lastSentAt > 60) {
       draggingState.lastSentAt = now;
+      // persist: false evita scritture sincrone su disco durante i frame del drag
       sendApi(`/api/tokens/${encodeURIComponent(tokenId)}`, "PATCH", {
         x: Number(normX.toFixed(4)),
         y: Number(normY.toFixed(4)),
+        persist: false,
       });
     }
   });
@@ -644,9 +646,11 @@ function attachTokenDragHandlers(el, tokenId) {
     draggingState = null;
 
     if (moved && lastX !== null && lastY !== null) {
+      // Al rilascio persiste atomicamente la posizione finale su JSON
       sendApi(`/api/tokens/${encodeURIComponent(tokenId)}`, "PATCH", {
         x: Number(lastX.toFixed(4)),
         y: Number(lastY.toFixed(4)),
+        persist: true,
       });
     }
   };
@@ -1510,6 +1514,50 @@ window.addEventListener("resize", () => {
    Connessione WebSocket + rilevamento automatico dei nuovi file asset
    -------------------------------------------------------------------------- */
 
+/**
+ * Applica un aggiornamento delta `token_move` senza ricostruire l'intera Console.
+ */
+function applyGmTokenMove(tokenId, x, y) {
+  if (currentState && Array.isArray(currentState.tokens)) {
+    const token = currentState.tokens.find((t) => t.id === tokenId);
+    if (token) {
+      token.x = x;
+      token.y = y;
+    }
+  }
+  if (!draggingState || draggingState.tokenId !== tokenId) {
+    const gmNode = gmTokenLayerEl.querySelector(`.map-token[data-token-id="${tokenId}"]`);
+    if (gmNode) {
+      gmNode.style.left = `${x * 100}%`;
+      gmNode.style.top = `${y * 100}%`;
+    }
+  }
+  const previewNode = previewTokenLayerEl.querySelector(`.map-token[data-token-id="${tokenId}"]`);
+  if (previewNode) {
+    previewNode.style.left = `${x * 100}%`;
+    previewNode.style.top = `${y * 100}%`;
+  }
+}
+
+/**
+ * Applica un aggiornamento delta `ruler_move` senza ricostruire i token.
+ */
+function applyGmRulerMove(ruler) {
+  if (currentState) {
+    currentState.ruler = ruler;
+  }
+  if (!measuringState) {
+    renderGmRuler(ruler);
+  }
+  if (currentState && currentState.mode === "combat" && ruler && ruler.visible_to_players) {
+    previewRulerLayerEl.classList.remove("is-hidden");
+    drawRulerSvg(previewRulerSvgEl, previewMapFrameEl, ruler, true);
+  } else {
+    previewRulerLayerEl.classList.add("is-hidden");
+    previewRulerSvgEl.innerHTML = "";
+  }
+}
+
 function connectWebSocket() {
   if (isShuttingDown) {
     return;
@@ -1528,6 +1576,14 @@ function connectWebSocket() {
     const message = JSON.parse(event.data);
     if (message.type === "shutdown") {
       enterShutdownState();
+      return;
+    }
+    if (message.type === "token_move") {
+      applyGmTokenMove(message.id, message.x, message.y);
+      return;
+    }
+    if (message.type === "ruler_move") {
+      applyGmRulerMove(message.ruler);
       return;
     }
     if (message.type === "state" && message.state) {

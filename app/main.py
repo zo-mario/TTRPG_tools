@@ -225,8 +225,8 @@ def create_app(
     async def update_ruler(payload: RulerUpdateRequest) -> dict:
         """Imposta o rimuove la misurazione di distanza attiva sulla mappa."""
         store.set_ruler(payload.ruler)
-        await ws_manager.broadcast_state(store.state)
-        return {"state": store.state.to_gm_payload()}
+        await ws_manager.broadcast_ruler_move(store.state.ruler)
+        return {"ruler": store.state.ruler.model_dump() if store.state.ruler else None}
 
     @application.post("/api/tokens", status_code=201)
     async def create_token(payload: TokenCreateRequest) -> dict:
@@ -254,8 +254,12 @@ def create_app(
         if token is None:
             raise HTTPException(status_code=404, detail="Token non trovato.")
 
-        await ws_manager.broadcast_state(store.state)
-        return {"token": token.model_dump(), "state": store.state.to_gm_payload()}
+        # Se cambiano solo le coordinate, invia un delta leggero invece dell'intero stato
+        if payload.is_position_only():
+            await ws_manager.broadcast_token_move(token)
+        else:
+            await ws_manager.broadcast_state(store.state)
+        return {"token": token.model_dump()}
 
     @application.delete("/api/tokens/{token_id}")
     async def delete_token(token_id: str) -> dict:

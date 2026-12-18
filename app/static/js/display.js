@@ -1,6 +1,7 @@
 /* ==========================================================================
    Schermo Giocatori (/display)
-   Riceve gli aggiornamenti di stato via WebSocket e aggiorna la vista live.
+   Riceve aggiornamenti completi e delta leggeri (token_move / ruler_move)
+   via WebSocket, aggiornando il DOM in modo incrementale senza ricrearlo.
    ========================================================================== */
 
 const stageEl = document.getElementById("display-stage");
@@ -26,8 +27,13 @@ const FEET_PER_METER = 3.28084;
 const FEET_PER_SQUARE = 5.0;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
+// Cache DOM e firme per evitare ricostruzioni e reflow inutili
+const tokenNodes = new Map(); // tokenId -> { el, contentSignature }
 let currentMapRatio = DEFAULT_MAP_RATIO;
 let lastState = null;
+let lastFearSignature = "";
+let lastRulerSignature = "";
+let lastCombatLayoutKey = "";
 let isShuttingDown = false;
 
 /**
@@ -54,8 +60,7 @@ function getTokenWidthPercent(diameterFt, state) {
 
 /**
  * Calcola il rettangolo esatto della mappa all'interno dello schermo giocatori
- * mantenendo le proporzioni. Così le coordinate normalizzate (0.0 - 1.0) dei
- * token e del righello restano perfettamente allineate su qualunque risoluzione.
+ * mantenendo le proporzioni. Chiamato solo al cambio mappa/modalità o resize.
  */
 function fitMapFrame() {
   const stageW = combatLayerEl.clientWidth;
@@ -75,9 +80,6 @@ function fitMapFrame() {
   mapFrameEl.style.height = `${Math.floor(height)}px`;
 }
 
-/**
- * Ricava 1-2 iniziali leggibili dal nome di un token privo di immagine.
- */
 function getInitials(name) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) {
@@ -89,10 +91,6 @@ function getInitials(name) {
   return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
-/**
- * Calcola la distanza reale usando le proporzioni effettive della mappa e
- * aggiunge la fascia di portata standard di Daggerheart.
- */
 function formatRulerDistance(ruler, scaleWidth, scaleUnit, mapRatio) {
   const dx = (ruler.x2 - ruler.x1) * scaleWidth;
   const dy = ((ruler.y2 - ruler.y1) / mapRatio) * scaleWidth;
@@ -104,10 +102,10 @@ function formatRulerDistance(ruler, scaleWidth, scaleUnit, mapRatio) {
     feet = dist;
     formatted = `${Math.round(dist)} ft`;
   } else if (scaleUnit === "m") {
-    feet = dist * 3.28084;
+    feet = dist * FEET_PER_METER;
     formatted = `${dist < 10 ? dist.toFixed(1) : Math.round(dist)} m`;
   } else {
-    feet = dist * 5;
+    feet = dist * FEET_PER_SQUARE;
     const sqVal = dist < 10 ? dist.toFixed(1) : Math.round(dist);
     formatted = `${sqVal} quad. (${Math.round(feet)} ft)`;
   }
@@ -129,13 +127,16 @@ function formatRulerDistance(ruler, scaleWidth, scaleUnit, mapRatio) {
 }
 
 /**
- * Disegna la linea di misurazione condivisa dal Master (se presente).
+ * Disegna il righello condiviso solo se posizione, scala o dimensioni sono cambiate.
  */
-function renderRuler(state) {
-  const ruler = state.ruler;
+function renderRuler(state, force = false) {
+  const ruler = state && state.mode === "combat" ? state.ruler : null;
   if (!ruler) {
-    rulerLayerEl.classList.add("is-hidden");
-    rulerSvgEl.innerHTML = "";
+    if (lastRulerSignature !== "") {
+      lastRulerSignature = "";
+      rulerLayerEl.classList.add("is-hidden");
+      rulerSvgEl.innerHTML = "";
+    }
     return;
   }
 
@@ -144,6 +145,12 @@ function renderRuler(state) {
   if (width <= 0 || height <= 0) {
     return;
   }
+
+  const sig = `${ruler.x1},${ruler.y1},${ruler.x2},${ruler.y2}|${state.map_scale_width}|${state.map_scale_unit}|${width}x${height}`;
+  if (!force && sig === lastRulerSignature) {
+    return;
+  }
+  lastRulerSignature = sig;
 
   rulerLayerEl.classList.remove("is-hidden");
   rulerSvgEl.setAttribute("viewBox", `0 0 ${width} ${height}`);
@@ -154,7 +161,6 @@ function renderRuler(state) {
   const x2 = ruler.x2 * width;
   const y2 = ruler.y2 * height;
 
-  // Ombra scura sotto la linea per restare leggibile su mappe chiare e scure
   const shadowLine = document.createElementNS(SVG_NS, "line");
   shadowLine.setAttribute("x1", String(x1));
   shadowLine.setAttribute("y1", String(y1));
@@ -192,7 +198,6 @@ function renderRuler(state) {
 
   rulerSvgEl.append(shadowLine, mainLine, startDot, endDot);
 
-  // Posiziona l'etichetta al punto medio, evitando che esca dai bordi
   const midX = Math.max(12, Math.min(88, ((ruler.x1 + ruler.x2) / 2) * 100));
   const midY = Math.max(10, Math.min(92, ((ruler.y1 + ruler.y2) / 2) * 100));
   rulerLabelEl.style.left = `${midX}%`;
@@ -206,40 +211,50 @@ function renderRuler(state) {
 }
 
 /**
- * Disegna i segnalini (pallini) dei Punti Paura in modo discreto e ordinato.
+ * Aggiorna Punti Paura e segnalini solo quando i valori cambiano realmente.
  */
-function renderFearPips(container, count, showPips) {
-  container.innerHTML = "";
-  container.classList.toggle("is-hidden", !showPips || count <= 0);
-  if (!showPips || count <= 0) {
+function renderFear(fear) {
+  const sig = `${fear.count}|${fear.visible}|${fear.size}|${fear.show_pips}`;
+  if (sig === lastFearSignature) {
+    return;
+  }
+  lastFearSignature = sig;
+
+  fearNumberEl.textContent = String(fear.count);
+  fearWidgetEl.classList.toggle("is-hidden", !fear.visible);
+  fearWidgetEl.classList.remove("fear-size-sm", "fear-size-md", "fear-size-lg");
+  fearWidgetEl.classList.add(`fear-size-${fear.size}`);
+
+  fearPipsEl.innerHTML = "";
+  fearPipsEl.classList.toggle("is-hidden", !fear.show_pips || fear.count <= 0);
+  if (!fear.show_pips || fear.count <= 0) {
     return;
   }
 
-  const visibleCount = Math.min(count, MAX_VISIBLE_PIPS);
+  const visibleCount = Math.min(fear.count, MAX_VISIBLE_PIPS);
   for (let i = 0; i < visibleCount; i += 1) {
     const pip = document.createElement("span");
     pip.className = "fear-pip";
-    container.appendChild(pip);
+    fearPipsEl.appendChild(pip);
   }
 
-  if (count > MAX_VISIBLE_PIPS) {
+  if (fear.count > MAX_VISIBLE_PIPS) {
     const extra = document.createElement("span");
     extra.className = "fear-pip-extra";
-    extra.textContent = `+${count - MAX_VISIBLE_PIPS}`;
-    container.appendChild(extra);
+    extra.textContent = `+${fear.count - MAX_VISIBLE_PIPS}`;
+    fearPipsEl.appendChild(extra);
   }
 }
 
-/**
- * Aggiorna lo sfondo narrativo a tutto schermo mantenendo le proporzioni.
- */
 function renderNarrativeScene(state) {
   const isNarrative = state.mode === "narrative";
   narrativeLayerEl.classList.toggle("is-hidden", !isNarrative);
 
   if (!isNarrative || !state.background) {
     bgImageEl.classList.add("is-hidden");
-    bgImageEl.removeAttribute("src");
+    if (bgImageEl.hasAttribute("src")) {
+      bgImageEl.removeAttribute("src");
+    }
     return;
   }
 
@@ -251,76 +266,148 @@ function renderNarrativeScene(state) {
 }
 
 /**
- * Disegna i soli token visibili (già filtrati dal backend Python) proporzionati alla mappa.
+ * Costruisce il nodo DOM di un singolo token (chiamato solo alla creazione
+ * o quando cambiano nome, aspetto, icona, immagine o status).
  */
-function renderTokens(state) {
+function buildTokenNode(token, state) {
+  const el = document.createElement("div");
+  el.className = `map-token kind-${token.kind}`;
+  el.dataset.tokenId = token.id;
+  el.style.left = `${token.x * 100}%`;
+  el.style.top = `${token.y * 100}%`;
+  el.style.width = `${getTokenWidthPercent(token.diameter_ft, state)}%`;
+  el.style.setProperty("--token-color", token.color);
+
+  const disc = document.createElement("div");
+  disc.className = "token-disc";
+  disc.style.setProperty("--token-ink", window.getTokenInkColor(token.color));
+
+  if (token.image) {
+    const img = document.createElement("img");
+    img.src = `/assets/tokens/${encodeURIComponent(token.image)}`;
+    img.alt = token.name;
+    disc.appendChild(img);
+  } else if (token.icon) {
+    const iconSvg = window.createTokenIconSvg(token.icon);
+    if (iconSvg) {
+      disc.appendChild(iconSvg);
+    }
+  } else {
+    const initials = document.createElement("span");
+    initials.className = "token-initials";
+    initials.textContent = getInitials(token.name);
+    disc.appendChild(initials);
+  }
+
+  const metaStack = document.createElement("div");
+  metaStack.className = "token-meta-stack";
+
+  const label = document.createElement("span");
+  label.className = "token-name-tag";
+  label.textContent = token.name;
+  metaStack.appendChild(label);
+
+  if (token.statuses && token.statuses.length > 0) {
+    const statusRow = document.createElement("div");
+    statusRow.className = "token-status-row";
+    token.statuses.forEach((statusText) => {
+      const badge = document.createElement("span");
+      badge.className = "token-status-badge";
+      badge.textContent = statusText;
+      statusRow.appendChild(badge);
+    });
+    metaStack.appendChild(statusRow);
+  }
+
+  el.appendChild(disc);
+  el.appendChild(metaStack);
+  return el;
+}
+
+function getTokenContentSignature(token) {
+  return JSON.stringify([
+    token.name,
+    token.kind,
+    token.color,
+    token.icon || null,
+    token.image || null,
+    token.statuses || [],
+  ]);
+}
+
+/**
+ * Riconciliazione incrementale dei token: riutilizza i nodi DOM esistenti
+ * senza mai distruggere immagini/SVG già montati per gli altri token.
+ */
+function reconcileTokens(state) {
   const tokens = state.tokens || [];
-  tokenLayerEl.innerHTML = "";
+  const nextIds = new Set(tokens.map((t) => t.id));
 
+  // Rimuove solo i token eliminati o nascosti
+  for (const [id, entry] of tokenNodes.entries()) {
+    if (!nextIds.has(id)) {
+      entry.el.remove();
+      tokenNodes.delete(id);
+    }
+  }
+
+  // Aggiorna in-place o aggiunge solo ciò che è cambiato
   tokens.forEach((token) => {
-    const el = document.createElement("div");
-    el.className = `map-token kind-${token.kind}`;
-    el.style.left = `${token.x * 100}%`;
-    el.style.top = `${token.y * 100}%`;
-    el.style.width = `${getTokenWidthPercent(token.diameter_ft, state)}%`;
-    el.style.setProperty("--token-color", token.color);
+    const contentSig = getTokenContentSignature(token);
+    const widthPct = `${getTokenWidthPercent(token.diameter_ft, state)}%`;
+    const existing = tokenNodes.get(token.id);
 
-    const disc = document.createElement("div");
-    disc.className = "token-disc";
-    disc.style.setProperty("--token-ink", window.getTokenInkColor(token.color));
-
-    if (token.image) {
-      const img = document.createElement("img");
-      img.src = `/assets/tokens/${encodeURIComponent(token.image)}`;
-      img.alt = token.name;
-      disc.appendChild(img);
-    } else if (token.icon) {
-      const iconSvg = window.createTokenIconSvg(token.icon);
-      if (iconSvg) {
-        disc.appendChild(iconSvg);
-      }
-    } else {
-      const initials = document.createElement("span");
-      initials.className = "token-initials";
-      initials.textContent = getInitials(token.name);
-      disc.appendChild(initials);
+    if (!existing) {
+      const el = buildTokenNode(token, state);
+      tokenLayerEl.appendChild(el);
+      tokenNodes.set(token.id, { el, contentSignature: contentSig });
+      return;
     }
 
-    const metaStack = document.createElement("div");
-    metaStack.className = "token-meta-stack";
-
-    const label = document.createElement("span");
-    label.className = "token-name-tag";
-    label.textContent = token.name;
-    metaStack.appendChild(label);
-
-    if (token.statuses && token.statuses.length > 0) {
-      const statusRow = document.createElement("div");
-      statusRow.className = "token-status-row";
-      token.statuses.forEach((statusText) => {
-        const badge = document.createElement("span");
-        badge.className = "token-status-badge";
-        badge.textContent = statusText;
-        statusRow.appendChild(badge);
-      });
-      metaStack.appendChild(statusRow);
+    if (existing.contentSignature !== contentSig) {
+      const replacement = buildTokenNode(token, state);
+      existing.el.replaceWith(replacement);
+      tokenNodes.set(token.id, { el: replacement, contentSignature: contentSig });
+      return;
     }
 
-    el.appendChild(disc);
-    el.appendChild(metaStack);
-    tokenLayerEl.appendChild(el);
+    // Stesso contenuto visivo: aggiorna solo posizione e larghezza proporzionale
+    existing.el.style.left = `${token.x * 100}%`;
+    existing.el.style.top = `${token.y * 100}%`;
+    existing.el.style.width = widthPct;
   });
 }
 
 /**
- * Aggiorna la mappa di combattimento, i token visibili e il righello opzionale.
+ * Aggiornamento diretto di un singolo token dal messaggio leggero `token_move`.
+ * Evita qualunque reflow della mappa o riscrittura di altri elementi.
  */
+function applyTokenMove(tokenId, x, y) {
+  const entry = tokenNodes.get(tokenId);
+  if (entry) {
+    entry.el.style.left = `${x * 100}%`;
+    entry.el.style.top = `${y * 100}%`;
+  }
+  if (lastState && Array.isArray(lastState.tokens)) {
+    const target = lastState.tokens.find((t) => t.id === tokenId);
+    if (target) {
+      target.x = x;
+      target.y = y;
+    }
+  }
+}
+
 function renderCombatScene(state) {
   const isCombat = state.mode === "combat";
   combatLayerEl.classList.toggle("is-hidden", !isCombat);
   if (!isCombat) {
+    lastCombatLayoutKey = "";
+    renderRuler(state);
     return;
   }
+
+  const layoutKey = `combat|${state.combat_map || ""}`;
+  const layoutChanged = layoutKey !== lastCombatLayoutKey;
 
   if (state.combat_map) {
     const targetSrc = `/assets/maps/${encodeURIComponent(state.combat_map)}`;
@@ -334,66 +421,54 @@ function renderCombatScene(state) {
   } else {
     mapFrameEl.classList.add("map-frame-neutral");
     mapImageEl.classList.add("is-hidden");
-    mapImageEl.removeAttribute("src");
+    if (mapImageEl.hasAttribute("src")) {
+      mapImageEl.removeAttribute("src");
+    }
     currentMapRatio = DEFAULT_MAP_RATIO;
   }
 
-  fitMapFrame();
-  renderTokens(state);
-  renderRuler(state);
+  // Esegue fitMapFrame() solo quando entra in combattimento o cambia mappa
+  if (layoutChanged) {
+    lastCombatLayoutKey = layoutKey;
+    fitMapFrame();
+  }
+
+  reconcileTokens(state);
+  renderRuler(state, layoutChanged);
 }
 
-/**
- * Applica lo stato completo ricevuto dal backend Python allo schermo giocatori.
- */
 function renderState(state) {
   lastState = state;
   stageEl.dataset.mode = state.mode;
 
   renderNarrativeScene(state);
   renderCombatScene(state);
-
-  // Aggiorna valore, dimensione, visibilità e segnalini dei Punti Paura
-  const fear = state.fear;
-  fearNumberEl.textContent = String(fear.count);
-  fearWidgetEl.classList.toggle("is-hidden", !fear.visible);
-  fearWidgetEl.classList.remove("fear-size-sm", "fear-size-md", "fear-size-lg");
-  fearWidgetEl.classList.add(`fear-size-${fear.size}`);
-  renderFearPips(fearPipsEl, fear.count, fear.show_pips);
+  renderFear(state.fear);
 }
 
-// Quando l'immagine della mappa termina il caricamento, adatta subito cornice e righello
 mapImageEl.addEventListener("load", () => {
   if (mapImageEl.naturalWidth > 0 && mapImageEl.naturalHeight > 0) {
     currentMapRatio = mapImageEl.naturalWidth / mapImageEl.naturalHeight;
     fitMapFrame();
     if (lastState && lastState.mode === "combat") {
-      renderRuler(lastState);
+      renderRuler(lastState, true);
     }
   }
 });
 
-// Adatta la mappa se la finestra viene ridimensionata o messa a schermo intero (F11)
 window.addEventListener("resize", () => {
   if (lastState && lastState.mode === "combat") {
     fitMapFrame();
-    renderRuler(lastState);
+    renderRuler(lastState, true);
   }
 });
 
-/**
- * Gestisce il segnale di spegnimento dal server: chiude la finestra se consentito
- * dal browser, oppure mostra la schermata di sessione terminata.
- */
 function handleShutdown() {
   isShuttingDown = true;
   shutdownOverlayEl.classList.remove("is-hidden");
   window.close();
 }
 
-/**
- * Apre la connessione WebSocket verso il server locale con riconnessione automatica.
- */
 function connectWebSocket() {
   if (isShuttingDown) {
     return;
@@ -406,6 +481,17 @@ function connectWebSocket() {
     const message = JSON.parse(event.data);
     if (message.type === "shutdown") {
       handleShutdown();
+      return;
+    }
+    if (message.type === "token_move") {
+      applyTokenMove(message.id, message.x, message.y);
+      return;
+    }
+    if (message.type === "ruler_move") {
+      if (lastState) {
+        lastState.ruler = message.ruler;
+        renderRuler(lastState);
+      }
       return;
     }
     if (message.type === "state" && message.state) {
