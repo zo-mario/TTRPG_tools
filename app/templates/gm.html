@@ -15,7 +15,10 @@
       <span id="display-count" class="status-pill">Display: 0</span>
     </div>
     <div class="gm-header-actions">
-      <a class="btn btn-secondary" href="/display" target="_blank" rel="noopener">
+      <button type="button" id="refresh-assets-btn" class="btn btn-secondary btn-sm">
+        &#8635; Aggiorna file
+      </button>
+      <a class="btn btn-secondary btn-sm" href="/display" target="_blank" rel="noopener">
         Apri Schermo Giocatori &#8599;
       </a>
     </div>
@@ -23,7 +26,7 @@
 
   <!-- Layout principale a due colonne, compatto anche su schermo portatile -->
   <main class="gm-layout">
-    <!-- Colonna sinistra: controlli rapidi -->
+    <!-- Colonna sinistra: controlli rapidi sempre accessibili -->
     <section class="gm-sidebar">
       <!-- Sezione 1: Cambio rapido di vista -->
       <article class="panel">
@@ -82,24 +85,44 @@
           </div>
         </div>
       </article>
-    </section>
 
-    <!-- Colonna destra: area principale + anteprima live dei giocatori -->
-    <section class="gm-workspace">
+      <!-- Sezione 3: Anteprima compatta di ciò che vedono i giocatori -->
       <article class="panel">
         <div class="panel-header-row">
-          <h2 class="panel-title">Anteprima Schermo Giocatori (Live)</h2>
+          <h2 class="panel-title">Anteprima Giocatori</h2>
           <span id="preview-mode-badge" class="badge">Solo Paura</span>
         </div>
 
-        <!-- Miniatura fedele di ciò che i giocatori vedono in questo momento -->
         <div id="gm-preview" class="preview-stage" data-mode="fear">
+          <img id="preview-scene-image" class="scene-image is-hidden" alt="" />
           <div id="preview-scene-note" class="preview-scene-note"></div>
           <div id="preview-fear-widget" class="fear-widget fear-size-md">
             <span class="fear-label">PAURA</span>
             <span id="preview-fear-number" class="fear-number">0</span>
             <div id="preview-fear-pips" class="fear-pips"></div>
           </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Colonna destra: preparazione e selezione delle scene -->
+    <section class="gm-workspace">
+      <!-- Pannello Modalità Narrativa -->
+      <article class="panel">
+        <div class="panel-header-row">
+          <div>
+            <h2 class="panel-title">Sfondo Narrativo</h2>
+            <p class="panel-subtitle">
+              Inserisci immagini (PNG, JPG, WEBP) in <code>assets/backgrounds/</code>: vengono rilevate automaticamente.
+            </p>
+          </div>
+          <button type="button" id="show-narrative-btn" class="btn btn-secondary btn-sm">
+            Mostra ai giocatori
+          </button>
+        </div>
+
+        <div id="backgrounds-grid" class="asset-grid">
+          <!-- Popolato dinamicamente da gm.js -->
         </div>
       </article>
     </section>

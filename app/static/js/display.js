@@ -4,6 +4,7 @@
    ========================================================================== */
 
 const stageEl = document.getElementById("display-stage");
+const bgImageEl = document.getElementById("display-bg-image");
 const fearWidgetEl = document.getElementById("display-fear-widget");
 const fearNumberEl = document.getElementById("display-fear-number");
 const fearPipsEl = document.getElementById("display-fear-pips");
@@ -37,10 +38,31 @@ function renderFearPips(container, count, showPips) {
 }
 
 /**
+ * Aggiorna lo sfondo narrativo a tutto schermo mantenendo le proporzioni.
+ */
+function renderNarrativeScene(state) {
+  const shouldShow = state.mode === "narrative" && Boolean(state.background);
+  if (!shouldShow) {
+    bgImageEl.classList.add("is-hidden");
+    bgImageEl.removeAttribute("src");
+    return;
+  }
+
+  const targetSrc = `/assets/backgrounds/${encodeURIComponent(state.background)}`;
+  if (bgImageEl.getAttribute("src") !== targetSrc) {
+    bgImageEl.src = targetSrc;
+  }
+  bgImageEl.classList.remove("is-hidden");
+}
+
+/**
  * Applica lo stato completo ricevuto dal backend Python allo schermo giocatori.
  */
 function renderState(state) {
   stageEl.dataset.mode = state.mode;
+
+  // Aggiorna la scena narrativa
+  renderNarrativeScene(state);
 
   // Aggiorna valore, dimensione, visibilità e segnalini dei Punti Paura
   const fear = state.fear;
@@ -75,5 +97,4 @@ function connectWebSocket() {
   });
 }
 
-// Avvio automatico alla apertura della pagina
 connectWebSocket();

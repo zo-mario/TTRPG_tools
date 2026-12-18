@@ -456,3 +456,101 @@ body {
 .preview-stage:not([data-mode="fear"]) .fear-label { font-size: 0.55rem; }
 .preview-stage:not([data-mode="fear"]) .fear-number { font-size: 1.3rem; }
 .preview-stage:not([data-mode="fear"]) .fear-pip { width: 5px; height: 5px; }
+
+/* --------------------------------------------------------------------------
+   Utilità, immagini di scena e griglia asset narrativi
+   -------------------------------------------------------------------------- */
+
+.is-hidden {
+  display: none !important;
+}
+
+.gm-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.panel-subtitle {
+  margin-top: 0.25rem;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.panel-subtitle code {
+  background: var(--bg-page);
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+  font-size: 0.8rem;
+  color: var(--text-primary);
+}
+
+.scene-image {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.asset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 0.7rem;
+}
+
+.asset-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.45rem;
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-surface-alt);
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.asset-card:hover {
+  border-color: #4b5a7d;
+}
+
+.asset-card.is-selected {
+  border-color: var(--accent-primary);
+  background: rgba(76, 139, 245, 0.16);
+}
+
+.asset-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 5px;
+  background: #0a0c10;
+  display: block;
+}
+
+.asset-thumb-neutral {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  border: 1px dashed var(--border);
+}
+
+.asset-name {
+  font-size: 0.8rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-primary);
+}
+
+.empty-hint {
+  grid-column: 1 / -1;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  padding: 0.5rem 0;
+}
+

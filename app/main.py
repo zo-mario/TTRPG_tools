@@ -2,12 +2,18 @@
 
 from pathlib import Path
 
-from fastapi import FastAPI, Query, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from app.models import FearDeltaRequest, FearUpdateRequest, ModeUpdateRequest
+from app.assets import AssetCategory, AssetManager
+from app.models import (
+    BackgroundUpdateRequest,
+    FearDeltaRequest,
+    FearUpdateRequest,
+    ModeUpdateRequest,
+)
 from app.state import StateStore
 from app.ws_manager import ClientRole, ConnectionManager
 
@@ -17,12 +23,13 @@ APP_DIR = Path(__file__).resolve().parent
 app = FastAPI(
     title="Daggerheart Dual-Screen Table",
     description="Applicazione locale doppio schermo per sessioni TTRPG Daggerheart.",
-    version="0.2.0",
+    version="0.3.0",
 )
 
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
 templates = Jinja2Templates(directory=APP_DIR / "templates")
 
+assets = AssetManager(BASE_DIR / "assets")
 store = StateStore()
 ws_manager = ConnectionManager()
 
@@ -57,6 +64,26 @@ async def player_display(request: Request) -> HTMLResponse:
 
 
 # ---------------------------------------------------------------------------
+# File immagine locali (assets/backgrounds, assets/maps, assets/tokens)
+# ---------------------------------------------------------------------------
+
+
+@app.get("/assets/{category}/{filename}")
+async def serve_asset(category: AssetCategory, filename: str) -> FileResponse:
+    """Serve un'immagine locale validata dalla cartella assets/."""
+    file_path = assets.resolve_file(category, filename)
+    if file_path is None:
+        raise HTTPException(status_code=404, detail="Immagine non trovata.")
+    return FileResponse(file_path, headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/assets")
+async def list_assets() -> dict[str, list[str]]:
+    """Restituisce l'elenco aggiornato di sfondi, mappe e immagini token."""
+    return assets.list_all()
+
+
+# ---------------------------------------------------------------------------
 # WebSocket in tempo reale (/ws?role=gm | display)
 # ---------------------------------------------------------------------------
 
@@ -69,12 +96,9 @@ async def websocket_endpoint(
     """Mantiene sincronizzati in tempo reale Console Master e Schermo Giocatori."""
     await ws_manager.connect(websocket, role)
     try:
-        # Appena connesso, il client riceve subito lo stato attuale
         await ws_manager.send_state_to_one(websocket, role, store.state)
-        # Aggiorna il contatore di schermi giocatori sulle Console Master
         await ws_manager.broadcast_presence(store.state)
 
-        # Resta in ascolto (keep-alive / ping) fino alla disconnessione
         while True:
             await websocket.receive_text()
     except WebSocketDisconnect:
@@ -85,7 +109,7 @@ async def websocket_endpoint(
 
 
 # ---------------------------------------------------------------------------
-# API REST per stato, Punti Paura e cambio rapido di vista
+# API REST per stato, Punti Paura, cambio vista e sfondo narrativo
 # ---------------------------------------------------------------------------
 
 
@@ -121,5 +145,19 @@ async def adjust_fear(payload: FearDeltaRequest) -> dict:
 async def update_fear(payload: FearUpdateRequest) -> dict:
     """Imposta direttamente valore, visibilità, dimensione o segnalini della Paura."""
     store.update_fear(payload)
+    await ws_manager.broadcast_state(store.state)
+    return {"state": store.state.to_gm_payload()}
+
+
+@app.put("/api/background")
+async def update_background(payload: BackgroundUpdateRequest) -> dict:
+    """Imposta lo sfondo narrativo attivo o torna allo sfondo neutro scuro."""
+    if payload.background is not None and not assets.exists("backgrounds", payload.background):
+        raise HTTPException(
+            status_code=404,
+            detail=f"Sfondo '{payload.background}' non trovato in assets/backgrounds/.",
+        )
+
+    store.set_background(payload.background)
     await ws_manager.broadcast_state(store.state)
     return {"state": store.state.to_gm_payload()}

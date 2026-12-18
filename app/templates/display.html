@@ -9,8 +9,10 @@
 <body class="display-body">
   <!-- Contenitore a schermo intero, privo di menu o barre -->
   <main id="display-stage" class="display-stage" data-mode="fear">
-    <!-- Area centrale per sfondi narrativi e mappe (attiva dagli step successivi) -->
-    <div id="display-scene-layer" class="display-scene-layer"></div>
+    <!-- Area centrale per sfondi narrativi e mappe -->
+    <div id="display-scene-layer" class="display-scene-layer">
+      <img id="display-bg-image" class="scene-image is-hidden" alt="" />
+    </div>
 
     <!-- Indicatore Punti Paura: centrato in modalità Solo Paura, discreto in alto a destra nelle altre -->
     <section
