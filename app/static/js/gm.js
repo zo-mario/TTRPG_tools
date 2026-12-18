@@ -88,7 +88,11 @@ const DEFAULT_KIND_COLORS = {
 
 const MAX_VISIBLE_PIPS = 12;
 const DEFAULT_MAP_RATIO = 16 / 9;
+const FEET_PER_METER = 3.28084;
+const FEET_PER_SQUARE = 5.0;
 const SVG_NS = "http://www.w3.org/2000/svg";
+
+const shutdownOverlayEl = document.getElementById("shutdown-overlay");
 
 // Stato locale della Console Master
 let currentState = null;
@@ -100,6 +104,8 @@ let draggingState = null; // Trascinamento token in corso
 let rulerToolActive = false; // Strumento righello attivo
 let measuringState = null; // Misurazione in corso { x1, y1, x2, y2, lastSentAt }
 let playerDisplayWindow = null;
+let isShuttingDown = false;
+let assetsPollTimerId = null;
 
 /* --------------------------------------------------------------------------
    Funzioni di utilità generali
@@ -156,6 +162,50 @@ function fitFrameToContainer(containerEl, frameEl, ratio) {
 
   frameEl.style.width = `${Math.floor(width)}px`;
   frameEl.style.height = `${Math.floor(height)}px`;
+}
+
+/**
+ * Converte la larghezza stimata della mappa in piedi per scalare i token in modo
+ * fisicamente proporzionale (es. un token Medio = 5 ft / 1.5 m reali).
+ */
+function getMapWidthFt(state) {
+  const raw = state && state.map_scale_width > 0 ? state.map_scale_width : 120;
+  const unit = state && state.map_scale_unit ? state.map_scale_unit : "ft";
+  if (unit === "m") {
+    return raw * FEET_PER_METER;
+  }
+  if (unit === "sq") {
+    return raw * FEET_PER_SQUARE;
+  }
+  return raw;
+}
+
+function getTokenWidthPercent(diameterFt, state) {
+  const mapFt = Math.max(1, getMapWidthFt(state));
+  const ratio = Math.max(0.005, Math.min(1, (diameterFt || 5) / mapFt));
+  return ratio * 100;
+}
+
+/**
+ * Formatta il diametro fisico di un token nell'unità corrente della mappa.
+ */
+function formatTokenDiameter(diameterFt, state) {
+  const ft = diameterFt || 5;
+  const meters = ft / FEET_PER_METER;
+  const squares = ft / FEET_PER_SQUARE;
+  const unit = state && state.map_scale_unit ? state.map_scale_unit : "ft";
+
+  const ftText = `${Number.isInteger(ft) ? ft : ft.toFixed(1)} ft`;
+  const mText = `${meters.toFixed(1)} m`;
+  const sqText = `${Math.abs(squares - Math.round(squares)) < 0.05 ? Math.round(squares) : squares.toFixed(1)} quad.`;
+
+  if (unit === "m") {
+    return `${mText} (${ftText})`;
+  }
+  if (unit === "sq") {
+    return `${sqText} (${ftText} / ${mText})`;
+  }
+  return `${ftText} (${mText})`;
 }
 
 /**
@@ -408,7 +458,7 @@ function buildTokenElement(token, interactive) {
   el.dataset.tokenId = token.id;
   el.style.left = `${token.x * 100}%`;
   el.style.top = `${token.y * 100}%`;
-  el.style.width = `${token.size * 100}%`;
+  el.style.width = `${getTokenWidthPercent(token.diameter_ft, currentState)}%`;
   el.style.setProperty("--token-color", token.color);
 
   if (interactive) {
@@ -584,12 +634,13 @@ function renderTokenEditor() {
   editTokenColorEl.value = token.color;
   populateTokenImageSelect(editTokenImageEl, token.image || "");
 
-  editTokenSizeRangeEl.value = String(token.size);
-  editTokenSizeValueEl.textContent = `${(token.size * 100).toFixed(1)}%`;
+  const diameterFt = token.diameter_ft || 5;
+  editTokenSizeRangeEl.value = String(diameterFt);
+  editTokenSizeValueEl.textContent = formatTokenDiameter(diameterFt, currentState);
 
   sizePresetButtons.forEach((btn) => {
-    const presetVal = Number.parseFloat(btn.dataset.tokenSize);
-    btn.classList.toggle("is-active", Math.abs(presetVal - token.size) < 0.004);
+    const presetFt = Number.parseFloat(btn.dataset.diameterFt);
+    btn.classList.toggle("is-active", Math.abs(presetFt - diameterFt) < 0.25);
   });
 
   // Renderizza chip degli status attivi con pulsante rimozione rapida
@@ -906,6 +957,44 @@ document.getElementById("open-display-btn").addEventListener("click", () => {
   }
 });
 
+// Termina la sessione, chiude lo Schermo Giocatori e spegne il server locale
+function enterShutdownState() {
+  isShuttingDown = true;
+  if (assetsPollTimerId !== null) {
+    window.clearInterval(assetsPollTimerId);
+    assetsPollTimerId = null;
+  }
+  if (playerDisplayWindow && !playerDisplayWindow.closed) {
+    playerDisplayWindow.close();
+  }
+  wsStatusEl.textContent = "Spento";
+  wsStatusEl.classList.remove("status-online");
+  wsStatusEl.classList.add("status-offline");
+  shutdownOverlayEl.classList.remove("is-hidden");
+  window.close();
+}
+
+document.getElementById("shutdown-app-btn").addEventListener("click", async () => {
+  const confirmed = window.confirm(
+    "Terminare la sessione e spegnere l'applicazione?\nLo stato corrente è già salvato.",
+  );
+  if (!confirmed) {
+    return;
+  }
+
+  isShuttingDown = true;
+  if (playerDisplayWindow && !playerDisplayWindow.closed) {
+    playerDisplayWindow.close();
+  }
+
+  try {
+    await sendApi("/api/shutdown", "POST");
+  } catch (err) {
+    // Il server potrebbe chiudere la connessione subito dopo la risposta
+  }
+  enterShutdownState();
+});
+
 workspaceTabs.forEach((tabBtn) => {
   tabBtn.addEventListener("click", () => {
     const target = tabBtn.dataset.tab;
@@ -1189,31 +1278,31 @@ editTokenImageEl.addEventListener("change", () => {
   }
 });
 
-// Modifica dimensione continua tramite slider
+// Modifica diametro fisico continuo tramite slider (in scala mappa)
 editTokenSizeRangeEl.addEventListener("input", () => {
-  const val = Number.parseFloat(editTokenSizeRangeEl.value);
-  editTokenSizeValueEl.textContent = `${(val * 100).toFixed(1)}%`;
+  const diameterFt = Number.parseFloat(editTokenSizeRangeEl.value);
+  editTokenSizeValueEl.textContent = formatTokenDiameter(diameterFt, currentState);
   const tokenEl = gmTokenLayerEl.querySelector(`.map-token[data-token-id="${selectedTokenId}"]`);
   if (tokenEl) {
-    tokenEl.style.width = `${val * 100}%`;
+    tokenEl.style.width = `${getTokenWidthPercent(diameterFt, currentState)}%`;
   }
 });
 
 editTokenSizeRangeEl.addEventListener("change", () => {
   const token = getSelectedToken();
-  const val = Number.parseFloat(editTokenSizeRangeEl.value);
-  if (token && !Number.isNaN(val)) {
-    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { size: val });
+  const diameterFt = Number.parseFloat(editTokenSizeRangeEl.value);
+  if (token && !Number.isNaN(diameterFt)) {
+    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { diameter_ft: diameterFt });
   }
 });
 
-// Preset rapidi dimensione token
+// Preset rapidi taglia token (Piccolo, Medio, Grande, Enorme, Colossale)
 sizePresetButtons.forEach((btn) => {
   btn.addEventListener("click", () => {
     const token = getSelectedToken();
-    const val = Number.parseFloat(btn.dataset.tokenSize);
-    if (token && !Number.isNaN(val)) {
-      sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { size: val });
+    const diameterFt = Number.parseFloat(btn.dataset.diameterFt);
+    if (token && !Number.isNaN(diameterFt)) {
+      sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { diameter_ft: diameterFt });
     }
   });
 });
@@ -1284,7 +1373,7 @@ tokenCreateFormEl.addEventListener("submit", async (event) => {
     kind: tokenKindSelectEl.value,
     color: tokenColorInputEl.value,
     image: tokenImageSelectEl.value || null,
-    size: Number.parseFloat(tokenSizeSelectEl.value) || 0.065,
+    diameter_ft: Number.parseFloat(tokenSizeSelectEl.value) || 5.0,
     x: Number(clamp01(0.5 + offsetX).toFixed(4)),
     y: Number(clamp01(0.5 + offsetY).toFixed(4)),
     visible: !tokenHiddenCheckboxEl.checked,
@@ -1337,6 +1426,10 @@ window.addEventListener("resize", () => {
    -------------------------------------------------------------------------- */
 
 function connectWebSocket() {
+  if (isShuttingDown) {
+    return;
+  }
+
   const protocol = window.location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${protocol}://${window.location.host}/ws?role=gm`);
 
@@ -1348,12 +1441,19 @@ function connectWebSocket() {
 
   ws.addEventListener("message", (event) => {
     const message = JSON.parse(event.data);
+    if (message.type === "shutdown") {
+      enterShutdownState();
+      return;
+    }
     if (message.type === "state" && message.state) {
       renderState(message.state, message.meta);
     }
   });
 
   ws.addEventListener("close", () => {
+    if (isShuttingDown) {
+      return;
+    }
     wsStatusEl.textContent = "Riconnessione...";
     wsStatusEl.classList.remove("status-online");
     wsStatusEl.classList.add("status-offline");
@@ -1367,4 +1467,8 @@ function connectWebSocket() {
 
 connectWebSocket();
 refreshAssets(true);
-window.setInterval(() => refreshAssets(false), 5000);
+assetsPollTimerId = window.setInterval(() => {
+  if (!isShuttingDown) {
+    refreshAssets(false);
+  }
+}, 5000);

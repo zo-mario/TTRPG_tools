@@ -26,6 +26,14 @@
       >
         Apri Finestra Giocatori &#8599;
       </button>
+      <button
+        type="button"
+        id="shutdown-app-btn"
+        class="btn btn-danger btn-sm"
+        title="Salva lo stato, chiude la finestra giocatori e spegne il server locale"
+      >
+        &#9211; Termina sessione
+      </button>
     </div>
   </header>
 
@@ -242,27 +250,27 @@
               </label>
             </div>
 
-            <!-- Controllo dimensione rapido + fine -->
+            <!-- Controllo dimensione fisica proporzionale alla larghezza mappa -->
             <div class="editor-section">
               <div class="panel-header-row">
                 <span class="field-label">
-                  Dimensione token: <strong id="edit-token-size-value">6.5%</strong>
+                  Diametro token (in scala mappa): <strong id="edit-token-size-value">5 ft (1.5 m)</strong>
                 </span>
                 <div class="preset-row">
-                  <button type="button" class="btn btn-sm size-preset-btn" data-token-size="0.045">Piccolo</button>
-                  <button type="button" class="btn btn-sm size-preset-btn" data-token-size="0.065">Normale</button>
-                  <button type="button" class="btn btn-sm size-preset-btn" data-token-size="0.095">Grande</button>
-                  <button type="button" class="btn btn-sm size-preset-btn" data-token-size="0.13">Enorme</button>
-                  <button type="button" class="btn btn-sm size-preset-btn" data-token-size="0.175">Colossale</button>
+                  <button type="button" class="btn btn-sm size-preset-btn" data-diameter-ft="3.5">Piccolo</button>
+                  <button type="button" class="btn btn-sm size-preset-btn" data-diameter-ft="5">Medio</button>
+                  <button type="button" class="btn btn-sm size-preset-btn" data-diameter-ft="10">Grande</button>
+                  <button type="button" class="btn btn-sm size-preset-btn" data-diameter-ft="15">Enorme</button>
+                  <button type="button" class="btn btn-sm size-preset-btn" data-diameter-ft="20">Colossale</button>
                 </div>
               </div>
               <input
                 id="edit-token-size-range"
                 type="range"
-                min="0.025"
-                max="0.22"
-                step="0.005"
-                value="0.065"
+                min="1"
+                max="40"
+                step="0.5"
+                value="5"
                 class="range-input"
               />
             </div>
@@ -334,13 +342,13 @@
               </label>
 
               <label class="field-group">
-                <span class="field-label">Dimensione</span>
+                <span class="field-label">Taglia (in scala mappa)</span>
                 <select id="token-size-select" class="input">
-                  <option value="0.045">Piccolo</option>
-                  <option value="0.065" selected>Normale</option>
-                  <option value="0.095">Grande</option>
-                  <option value="0.13">Enorme</option>
-                  <option value="0.175">Colossale</option>
+                  <option value="3.5">Piccolo (3.5 ft / 1 m)</option>
+                  <option value="5" selected>Medio (5 ft / 1.5 m)</option>
+                  <option value="10">Grande (10 ft / 3 m)</option>
+                  <option value="15">Enorme (15 ft / 4.5 m)</option>
+                  <option value="20">Colossale (20 ft / 6 m)</option>
                 </select>
               </label>
 
@@ -394,6 +402,15 @@
       </article>
     </section>
   </main>
+
+  <!-- Overlay mostrato dopo lo spegnimento pulito del server -->
+  <div id="shutdown-overlay" class="shutdown-overlay is-hidden" role="alert">
+    <div class="shutdown-card">
+      <h2>Sessione terminata</h2>
+      <p>Lo stato è stato salvato e il server locale è stato spento.</p>
+      <p class="shutdown-hint">Puoi chiudere tranquillamente questa scheda del browser.</p>
+    </div>
+  </div>
 
   <script src="/static/js/gm.js" defer></script>
 </body>

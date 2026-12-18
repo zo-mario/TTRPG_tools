@@ -141,7 +141,7 @@ class StateStore:
         return self._state
 
     def add_token(self, payload: TokenCreateRequest) -> Token:
-        """Crea e aggiunge un nuovo token con coordinate normalizzate."""
+        """Crea e aggiunge un nuovo token con coordinate normalizzate e diametro reale."""
         color = payload.color or DEFAULT_TOKEN_COLORS[payload.kind]
         token = Token(
             id=uuid4().hex[:10],
@@ -151,7 +151,7 @@ class StateStore:
             image=payload.image,
             x=round(payload.x, 4),
             y=round(payload.y, 4),
-            size=round(payload.size, 4),
+            diameter_ft=round(payload.diameter_ft, 2),
             visible=payload.visible,
             statuses=payload.statuses,
         )
@@ -179,8 +179,8 @@ class StateStore:
             token.x = round(payload.x, 4)
         if payload.y is not None:
             token.y = round(payload.y, 4)
-        if payload.size is not None:
-            token.size = round(payload.size, 4)
+        if payload.diameter_ft is not None:
+            token.diameter_ft = round(payload.diameter_ft, 2)
         if payload.visible is not None:
             token.visible = payload.visible
         if payload.statuses is not None:

@@ -1,8 +1,8 @@
 """Modelli dati e validazione Pydantic per lo stato della sessione Daggerheart."""
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 ViewMode = Literal["fear", "narrative", "combat"]
 FearSize = Literal["sm", "md", "lg"]
@@ -11,6 +11,8 @@ DistanceUnit = Literal["ft", "m", "sq"]
 
 MAX_TOKEN_STATUSES = 10
 MAX_STATUS_LENGTH = 24
+FEET_PER_METER = 3.28084
+FEET_PER_SQUARE = 5.0
 
 
 def _clean_statuses(values: list[str]) -> list[str]:
@@ -28,6 +30,19 @@ def _clean_statuses(values: list[str]) -> list[str]:
         if len(cleaned) >= MAX_TOKEN_STATUSES:
             break
     return cleaned
+
+
+def _legacy_size_to_diameter_ft(legacy_size: float) -> float:
+    """Converte la vecchia percentuale `size` (0.025..0.22) in diametro reale in piedi."""
+    if legacy_size <= 0.05:
+        return 3.5  # Piccolo (~1 m)
+    if legacy_size <= 0.08:
+        return 5.0  # Medio (~1.5 m)
+    if legacy_size <= 0.11:
+        return 10.0  # Grande (~3 m)
+    if legacy_size <= 0.15:
+        return 15.0  # Enorme (~4.5 m)
+    return 20.0  # Colossale (~6 m)
 
 
 class FearSettings(BaseModel):
@@ -49,7 +64,7 @@ class FearSettings(BaseModel):
 
 
 class Token(BaseModel):
-    """Singolo token posizionato sulla mappa con coordinate normalizzate (0.0 - 1.0)."""
+    """Singolo token con coordinate normalizzate (0.0 - 1.0) e diametro reale in piedi."""
 
     id: str
     name: str = Field(min_length=1, max_length=40)
@@ -58,9 +73,28 @@ class Token(BaseModel):
     image: str | None = None
     x: float = Field(default=0.5, ge=0.0, le=1.0)
     y: float = Field(default=0.5, ge=0.0, le=1.0)
-    size: float = Field(default=0.065, ge=0.025, le=0.22)
+    diameter_ft: float = Field(
+        default=5.0,
+        ge=1.0,
+        le=60.0,
+        description="Diametro fisico del token in piedi (Medio = 5 ft / ~1.5 m)",
+    )
     visible: bool = True
     statuses: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def migrate_legacy_size(cls, data: Any) -> Any:
+        """Migra eventuali salvataggi JSON precedenti che usavano il campo `size`."""
+        if isinstance(data, dict) and "diameter_ft" not in data and "size" in data:
+            copied = dict(data)
+            try:
+                copied["diameter_ft"] = _legacy_size_to_diameter_ft(float(copied["size"]))
+            except (TypeError, ValueError):
+                copied["diameter_ft"] = 5.0
+            copied.pop("size", None)
+            return copied
+        return data
 
     @field_validator("statuses")
     @classmethod
@@ -94,6 +128,19 @@ class SessionState(BaseModel):
     map_scale_unit: DistanceUnit = "ft"
     ruler: MapRuler | None = None
     tokens: list[Token] = Field(default_factory=list)
+
+    def map_width_ft(self) -> float:
+        """Restituisce la larghezza reale della mappa convertita in piedi."""
+        if self.map_scale_unit == "m":
+            return self.map_scale_width * FEET_PER_METER
+        if self.map_scale_unit == "sq":
+            return self.map_scale_width * FEET_PER_SQUARE
+        return self.map_scale_width
+
+    def token_width_ratio(self, token: Token) -> float:
+        """Rapporto proporzionale (diametro token / larghezza mappa) in [0.005, 1.0]."""
+        map_ft = max(1.0, self.map_width_ft())
+        return max(0.005, min(1.0, token.diameter_ft / map_ft))
 
     def to_gm_payload(self) -> dict:
         """Restituisce lo stato completo destinato alla Console Master."""
@@ -150,7 +197,7 @@ class MapUpdateRequest(BaseModel):
 
 
 class MapScaleUpdateRequest(BaseModel):
-    """Aggiornamento scala della mappa per la misurazione delle distanze."""
+    """Aggiornamento scala della mappa per distanze e proporzione token."""
 
     map_scale_width: float | None = Field(default=None, gt=0.0, le=5000.0)
     map_scale_unit: DistanceUnit | None = None
@@ -171,7 +218,7 @@ class TokenCreateRequest(BaseModel):
     image: str | None = None
     x: float = Field(default=0.5, ge=0.0, le=1.0)
     y: float = Field(default=0.5, ge=0.0, le=1.0)
-    size: float = Field(default=0.065, ge=0.025, le=0.22)
+    diameter_ft: float = Field(default=5.0, ge=1.0, le=60.0)
     visible: bool = True
     statuses: list[str] = Field(default_factory=list)
 
@@ -182,7 +229,7 @@ class TokenCreateRequest(BaseModel):
 
 
 class TokenUpdateRequest(BaseModel):
-    """Aggiornamento parziale di un token (posizione, dimensione, status, visibilità)."""
+    """Aggiornamento parziale di un token (posizione, diametro, status, visibilità)."""
 
     name: str | None = Field(default=None, min_length=1, max_length=40)
     kind: TokenKind | None = None
@@ -191,7 +238,7 @@ class TokenUpdateRequest(BaseModel):
     clear_image: bool = False
     x: float | None = Field(default=None, ge=0.0, le=1.0)
     y: float | None = Field(default=None, ge=0.0, le=1.0)
-    size: float | None = Field(default=None, ge=0.025, le=0.22)
+    diameter_ft: float | None = Field(default=None, ge=1.0, le=60.0)
     visible: bool | None = None
     statuses: list[str] | None = None
 

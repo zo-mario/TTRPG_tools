@@ -22,6 +22,8 @@ import webbrowser
 
 import uvicorn
 
+from app.main import app
+
 
 def _server_is_running(base_url: str) -> bool:
     """Verifica se l'app Daggerheart sta già rispondendo sull'indirizzo configurato."""
@@ -93,8 +95,20 @@ def main() -> None:
     print("  Daggerheart Dual-Screen Table")
     print(f"  Console Master    : {base_url}/gm")
     print(f"  Schermo Giocatori : {base_url}/display")
-    print("  Premi CTRL+C (o chiudi questa finestra) per arrestare.")
+    print("  Usa 'Termina sessione' dalla Console o CTRL+C per uscire.")
     print("=" * 58)
+
+    config = uvicorn.Config(app, host=args.host, port=args.port, reload=False)
+    server = uvicorn.Server(config)
+
+    def _graceful_shutdown() -> None:
+        server.should_exit = True
+        # Safety net: se un client tiene aperto un socket, chiude comunque il processo
+        timer = threading.Timer(1.5, lambda: os._exit(0))
+        timer.daemon = True
+        timer.start()
+
+    app.state.on_shutdown = _graceful_shutdown
 
     if not args.no_browser:
         threading.Thread(
@@ -103,7 +117,7 @@ def main() -> None:
             daemon=True,
         ).start()
 
-    uvicorn.run("app.main:app", host=args.host, port=args.port, reload=False)
+    server.run()
 
 
 if __name__ == "__main__":

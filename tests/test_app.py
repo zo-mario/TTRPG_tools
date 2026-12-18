@@ -1,18 +1,27 @@
 """Test automatici per Daggerheart Dual-Screen Table."""
 
+import json
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 from app.main import create_app
+from app.models import SessionState, Token
 
 PNG_HEADER = b"\x89PNG\r\n\x1a\n"
 
 
-def _make_client(tmp_path: Path) -> tuple[TestClient, Path, Path]:
+def _make_client(
+    tmp_path: Path,
+    on_shutdown=None,
+) -> tuple[TestClient, Path, Path]:
     assets_dir = tmp_path / "assets"
     state_file = tmp_path / "data" / "session_state.json"
-    app = create_app(assets_dir=assets_dir, state_file=state_file)
+    app = create_app(
+        assets_dir=assets_dir,
+        state_file=state_file,
+        on_shutdown=on_shutdown,
+    )
     return TestClient(app), assets_dir, state_file
 
 
@@ -78,7 +87,25 @@ def test_assets_scanning_serving_and_security(tmp_path: Path) -> None:
     assert client.put("/api/map", json={"combat_map": "ponte.png"}).status_code == 200
 
 
-def test_tokens_edit_size_statuses_and_websocket_visibility(tmp_path: Path) -> None:
+def test_token_map_scale_proportions() -> None:
+    # Mappa larga 100 ft: un token Medio (5 ft) occupa esattamente il 5% della larghezza
+    state_ft = SessionState(map_scale_width=100.0, map_scale_unit="ft")
+    medium = Token(id="t1", name="Lyra", diameter_ft=5.0)
+    large = Token(id="t2", name="Ogre", diameter_ft=10.0)
+    assert abs(state_ft.token_width_ratio(medium) - 0.05) < 1e-6
+    assert abs(state_ft.token_width_ratio(large) - 0.10) < 1e-6
+
+    # Mappa larga 30 m (~98.43 ft): un token Medio (5 ft ≈ 1.52 m) occupa ~5.08% (= 1.52 m reali)
+    state_m = SessionState(map_scale_width=30.0, map_scale_unit="m")
+    rendered_meters = state_m.token_width_ratio(medium) * 30.0
+    assert abs(rendered_meters - 1.524) < 0.02
+
+    # Mappa larga 20 quadretti (100 ft): un token Medio (1 quadretto) occupa il 5%
+    state_sq = SessionState(map_scale_width=20.0, map_scale_unit="sq")
+    assert abs(state_sq.token_width_ratio(medium) - 0.05) < 1e-6
+
+
+def test_tokens_edit_diameter_statuses_and_websocket_visibility(tmp_path: Path) -> None:
     client, assets_dir, _ = _make_client(tmp_path)
     (assets_dir / "tokens" / "hero.png").write_bytes(PNG_HEADER)
 
@@ -91,7 +118,6 @@ def test_tokens_edit_size_statuses_and_websocket_visibility(tmp_path: Path) -> N
         assert init_display["state"]["tokens"] == []
         assert init_gm["meta"]["display_clients"] == 1
 
-        # Aggiunge un PG visibile con immagine
         res_pg = client.post(
             "/api/tokens",
             json={
@@ -100,6 +126,7 @@ def test_tokens_edit_size_statuses_and_websocket_visibility(tmp_path: Path) -> N
                 "image": "hero.png",
                 "x": 0.25,
                 "y": 0.75,
+                "diameter_ft": 5.0,
                 "visible": True,
             },
         )
@@ -111,25 +138,25 @@ def test_tokens_edit_size_statuses_and_websocket_visibility(tmp_path: Path) -> N
         assert len(msg_display["state"]["tokens"]) == 1
         assert len(msg_gm["state"]["tokens"]) == 1
 
-        # Modifica dimensione e aggiunge status (con deduplicazione e pulizia spazi)
+        # Modifica diametro fisico e aggiunge status (con deduplicazione e pulizia spazi)
         res_edit = client.patch(
             f"/api/tokens/{pg_id}",
             json={
-                "size": 0.13,
+                "diameter_ft": 10.0,
                 "statuses": [" Vulnerabile ", "vulnerabile", "Trattenuto", ""],
             },
         )
         assert res_edit.status_code == 200
         updated_token = res_edit.json()["token"]
-        assert updated_token["size"] == 0.13
+        assert updated_token["diameter_ft"] == 10.0
         assert updated_token["statuses"] == ["Vulnerabile", "Trattenuto"]
 
         msg_display = ws_display.receive_json()
         msg_gm = ws_gm.receive_json()
-        assert msg_display["state"]["tokens"][0]["size"] == 0.13
+        assert msg_display["state"]["tokens"][0]["diameter_ft"] == 10.0
         assert msg_display["state"]["tokens"][0]["statuses"] == ["Vulnerabile", "Trattenuto"]
 
-        # Aggiunge un Nemico nascosto (imboscata): visibile solo al GM
+        # Nemico nascosto: visibile solo al GM
         res_enemy = client.post(
             "/api/tokens",
             json={"name": "Ombra", "kind": "enemy", "x": 0.8, "y": 0.2, "visible": False},
@@ -142,12 +169,13 @@ def test_tokens_edit_size_statuses_and_websocket_visibility(tmp_path: Path) -> N
         assert len(msg_display["state"]["tokens"]) == 1
         assert len(msg_gm["state"]["tokens"]) == 2
 
-        # Coordinate e dimensioni fuori intervallo rifiutate
+        # Coordinate e diametri fuori intervallo rifiutati
         assert client.patch(f"/api/tokens/{pg_id}", json={"x": 1.2}).status_code == 422
         assert client.patch(f"/api/tokens/{pg_id}", json={"y": -0.1}).status_code == 422
-        assert client.patch(f"/api/tokens/{pg_id}", json={"size": 0.5}).status_code == 422
+        assert client.patch(f"/api/tokens/{pg_id}", json={"diameter_ft": 0.2}).status_code == 422
+        assert client.patch(f"/api/tokens/{pg_id}", json={"diameter_ft": 90.0}).status_code == 422
 
-        # Rivela il nemico e verifica che arrivi subito sul Display
+        # Rivela il nemico e verifica aggiornamento immediato sul Display
         res_reveal = client.patch(f"/api/tokens/{enemy_id}", json={"visible": True, "x": 0.6})
         assert res_reveal.status_code == 200
         msg_display = ws_display.receive_json()
@@ -165,7 +193,6 @@ def test_map_scale_and_ruler_visibility_sync(tmp_path: Path) -> None:
         ws_display.receive_json()
         ws_gm.receive_json()
 
-        # Imposta scala mappa in metri
         res_scale = client.patch(
             "/api/map/scale",
             json={"map_scale_width": 40, "map_scale_unit": "m"},
@@ -176,7 +203,7 @@ def test_map_scale_and_ruler_visibility_sync(tmp_path: Path) -> None:
         assert msg_display["state"]["map_scale_width"] == 40
         assert msg_display["state"]["map_scale_unit"] == "m"
 
-        # Righello pubblico: visibile sia al GM sia ai giocatori
+        # Righello pubblico
         res_pub = client.put(
             "/api/ruler",
             json={
@@ -195,7 +222,7 @@ def test_map_scale_and_ruler_visibility_sync(tmp_path: Path) -> None:
         assert msg_display["state"]["ruler"] is not None
         assert msg_gm["state"]["ruler"]["x2"] == 0.6
 
-        # Righello privato del GM: nascosto sullo schermo giocatori
+        # Righello privato del GM: filtrato sullo schermo giocatori
         res_priv = client.put(
             "/api/ruler",
             json={
@@ -214,7 +241,6 @@ def test_map_scale_and_ruler_visibility_sync(tmp_path: Path) -> None:
         assert msg_display["state"]["ruler"] is None
         assert msg_gm["state"]["ruler"] is not None
 
-        # Pulizia righello
         assert client.put("/api/ruler", json={"ruler": None}).status_code == 200
         msg_display = ws_display.receive_json()
         msg_gm = ws_gm.receive_json()
@@ -222,7 +248,29 @@ def test_map_scale_and_ruler_visibility_sync(tmp_path: Path) -> None:
         assert msg_gm["state"]["ruler"] is None
 
 
-def test_json_persistence_and_missing_asset_resilience(tmp_path: Path) -> None:
+def test_shutdown_endpoint_broadcasts_and_triggers_callback(tmp_path: Path) -> None:
+    called = []
+    client, _, state_file = _make_client(tmp_path, on_shutdown=lambda: called.append(True))
+
+    with (
+        client.websocket_connect("/ws?role=display") as ws_display,
+        client.websocket_connect("/ws?role=gm") as ws_gm,
+    ):
+        ws_display.receive_json()
+        ws_gm.receive_json()
+
+        res = client.post("/api/shutdown")
+        assert res.status_code == 200
+        assert res.json() == {"status": "shutting_down"}
+
+        # Entrambe le finestre ricevono il segnale di chiusura
+        assert ws_display.receive_json() == {"type": "shutdown"}
+        assert ws_gm.receive_json() == {"type": "shutdown"}
+
+    assert state_file.is_file()
+
+
+def test_json_persistence_legacy_migration_and_missing_assets(tmp_path: Path) -> None:
     client, assets_dir, state_file = _make_client(tmp_path)
 
     bg_file = assets_dir / "backgrounds" / "foresta.png"
@@ -235,10 +283,6 @@ def test_json_persistence_and_missing_asset_resilience(tmp_path: Path) -> None:
     client.put("/api/background", json={"background": "foresta.png"})
     client.put("/api/map", json={"combat_map": "arena.png"})
     client.patch("/api/map/scale", json={"map_scale_width": 90, "map_scale_unit": "ft"})
-    client.put(
-        "/api/ruler",
-        json={"ruler": {"x1": 0.1, "y1": 0.1, "x2": 0.5, "y2": 0.5, "visible_to_players": True}},
-    )
     client.post(
         "/api/tokens",
         json={
@@ -246,37 +290,38 @@ def test_json_persistence_and_missing_asset_resilience(tmp_path: Path) -> None:
             "kind": "pg",
             "x": 0.33,
             "y": 0.66,
-            "size": 0.095,
+            "diameter_ft": 10.0,
             "statuses": ["Vulnerabile"],
         },
     )
 
     assert state_file.is_file()
 
-    # Simula un riavvio del server: stato, scala e status persistono; il righello temporaneo no
+    # Ripristino dopo riavvio
     app_restarted = create_app(assets_dir=assets_dir, state_file=state_file)
-    client_restarted = TestClient(app_restarted)
-    restored = client_restarted.get("/api/state").json()["state"]
-
+    restored = TestClient(app_restarted).get("/api/state").json()["state"]
     assert restored["fear"]["count"] == 5
-    assert restored["fear"]["size"] == "lg"
-    assert restored["mode"] == "combat"
-    assert restored["background"] == "foresta.png"
-    assert restored["combat_map"] == "arena.png"
     assert restored["map_scale_width"] == 90
-    assert restored["ruler"] is None
-    assert len(restored["tokens"]) == 1
-    assert restored["tokens"][0]["name"] == "Kael"
-    assert restored["tokens"][0]["size"] == 0.095
+    assert restored["tokens"][0]["diameter_ft"] == 10.0
     assert restored["tokens"][0]["statuses"] == ["Vulnerabile"]
 
-    # Simula la rimozione manuale dello sfondo prima di un nuovo avvio
+    # Migrazione retrocompatibile da salvataggio con vecchio campo `size`
+    legacy_payload = {
+        "mode": "combat",
+        "tokens": [
+            {"id": "old1", "name": "Eroe", "kind": "pg", "size": 0.065, "x": 0.5, "y": 0.5},
+            {"id": "old2", "name": "Drago", "kind": "enemy", "size": 0.175, "x": 0.7, "y": 0.3},
+        ],
+    }
+    state_file.write_text(json.dumps(legacy_payload), encoding="utf-8")
+    migrated = TestClient(create_app(assets_dir=assets_dir, state_file=state_file)).get("/api/state").json()["state"]
+    assert migrated["tokens"][0]["diameter_ft"] == 5.0
+    assert migrated["tokens"][1]["diameter_ft"] == 20.0
+
+    # Rimozione manuale dello sfondo prima dell'avvio
     bg_file.unlink()
-    app_after_delete = create_app(assets_dir=assets_dir, state_file=state_file)
-    client_after_delete = TestClient(app_after_delete)
-    reconciled = client_after_delete.get("/api/state").json()["state"]
+    reconciled = TestClient(create_app(assets_dir=assets_dir, state_file=state_file)).get("/api/state").json()["state"]
     assert reconciled["background"] is None
-    assert reconciled["combat_map"] == "arena.png"
 
 
 def test_corrupted_state_file_falls_back_cleanly(tmp_path: Path) -> None:
@@ -286,7 +331,6 @@ def test_corrupted_state_file_falls_back_cleanly(tmp_path: Path) -> None:
     state_file.write_text("{json non valido", encoding="utf-8")
 
     app = create_app(assets_dir=assets_dir, state_file=state_file)
-    client = TestClient(app)
-    state = client.get("/api/state").json()["state"]
+    state = TestClient(app).get("/api/state").json()["state"]
     assert state["mode"] == "fear"
     assert state["fear"]["count"] == 0

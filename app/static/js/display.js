@@ -18,13 +18,39 @@ const rulerLabelEl = document.getElementById("display-ruler-label");
 const fearWidgetEl = document.getElementById("display-fear-widget");
 const fearNumberEl = document.getElementById("display-fear-number");
 const fearPipsEl = document.getElementById("display-fear-pips");
+const shutdownOverlayEl = document.getElementById("shutdown-overlay");
 
 const MAX_VISIBLE_PIPS = 12;
 const DEFAULT_MAP_RATIO = 16 / 9;
+const FEET_PER_METER = 3.28084;
+const FEET_PER_SQUARE = 5.0;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 let currentMapRatio = DEFAULT_MAP_RATIO;
 let lastState = null;
+let isShuttingDown = false;
+
+/**
+ * Converte la larghezza reale della mappa in piedi e calcola la larghezza
+ * percentuale esatta di un token in base al suo diametro fisico reale.
+ */
+function getMapWidthFt(state) {
+  const raw = state && state.map_scale_width > 0 ? state.map_scale_width : 120;
+  const unit = state && state.map_scale_unit ? state.map_scale_unit : "ft";
+  if (unit === "m") {
+    return raw * FEET_PER_METER;
+  }
+  if (unit === "sq") {
+    return raw * FEET_PER_SQUARE;
+  }
+  return raw;
+}
+
+function getTokenWidthPercent(diameterFt, state) {
+  const mapFt = Math.max(1, getMapWidthFt(state));
+  const ratio = Math.max(0.005, Math.min(1, (diameterFt || 5) / mapFt));
+  return ratio * 100;
+}
 
 /**
  * Calcola il rettangolo esatto della mappa all'interno dello schermo giocatori
@@ -225,9 +251,10 @@ function renderNarrativeScene(state) {
 }
 
 /**
- * Disegna i soli token visibili (già filtrati dal backend Python) con eventuali status.
+ * Disegna i soli token visibili (già filtrati dal backend Python) proporzionati alla mappa.
  */
-function renderTokens(tokens) {
+function renderTokens(state) {
+  const tokens = state.tokens || [];
   tokenLayerEl.innerHTML = "";
 
   tokens.forEach((token) => {
@@ -235,7 +262,7 @@ function renderTokens(tokens) {
     el.className = `map-token kind-${token.kind}`;
     el.style.left = `${token.x * 100}%`;
     el.style.top = `${token.y * 100}%`;
-    el.style.width = `${token.size * 100}%`;
+    el.style.width = `${getTokenWidthPercent(token.diameter_ft, state)}%`;
     el.style.setProperty("--token-color", token.color);
 
     const disc = document.createElement("div");
@@ -306,7 +333,7 @@ function renderCombatScene(state) {
   }
 
   fitMapFrame();
-  renderTokens(state.tokens || []);
+  renderTokens(state);
   renderRuler(state);
 }
 
@@ -349,21 +376,41 @@ window.addEventListener("resize", () => {
 });
 
 /**
+ * Gestisce il segnale di spegnimento dal server: chiude la finestra se consentito
+ * dal browser, oppure mostra la schermata di sessione terminata.
+ */
+function handleShutdown() {
+  isShuttingDown = true;
+  shutdownOverlayEl.classList.remove("is-hidden");
+  window.close();
+}
+
+/**
  * Apre la connessione WebSocket verso il server locale con riconnessione automatica.
  */
 function connectWebSocket() {
+  if (isShuttingDown) {
+    return;
+  }
+
   const protocol = window.location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${protocol}://${window.location.host}/ws?role=display`);
 
   ws.addEventListener("message", (event) => {
     const message = JSON.parse(event.data);
+    if (message.type === "shutdown") {
+      handleShutdown();
+      return;
+    }
     if (message.type === "state" && message.state) {
       renderState(message.state);
     }
   });
 
   ws.addEventListener("close", () => {
-    window.setTimeout(connectWebSocket, 1500);
+    if (!isShuttingDown) {
+      window.setTimeout(connectWebSocket, 1500);
+    }
   });
 
   ws.addEventListener("error", () => {

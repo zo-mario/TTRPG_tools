@@ -631,8 +631,8 @@ body {
   position: absolute;
   transform: translate(-50%, -50%);
   aspect-ratio: 1 / 1;
-  min-width: 24px;
-  min-height: 24px;
+  min-width: 10px;
+  min-height: 10px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -652,7 +652,7 @@ body {
   width: 100%;
   height: 100%;
   border-radius: 50%;
-  border: 3px solid var(--token-color, var(--accent-pg));
+  border: 2px solid var(--token-color, var(--accent-pg));
   background: var(--token-color, var(--accent-pg));
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.65);
   overflow: hidden;
@@ -660,6 +660,7 @@ body {
   align-items: center;
   justify-content: center;
   position: relative;
+  container-type: inline-size;
 }
 
 .map-token.kind-enemy .token-disc {
@@ -680,7 +681,7 @@ body {
 
 .token-initials {
   font-weight: 800;
-  font-size: clamp(0.65rem, 1.4vw, 1.05rem);
+  font-size: clamp(0.45rem, 42cqw, 1.35rem);
   color: #090b10;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
   pointer-events: none;
@@ -734,8 +735,8 @@ body {
 
 /* Anteprima compatta: nasconde etichette troppo grandi per restare leggibile */
 .preview-stage .map-token {
-  min-width: 10px;
-  min-height: 10px;
+  min-width: 6px;
+  min-height: 6px;
 }
 
 .preview-stage .token-disc {
@@ -1122,6 +1123,58 @@ body {
   background: rgba(245, 158, 11, 0.18);
   color: #fcd34d;
   border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+/* Pulsante spegnimento sessione e overlay di chiusura */
+.btn-danger {
+  background: rgba(220, 38, 38, 0.16);
+  border-color: rgba(239, 68, 68, 0.55);
+  color: #fecaca;
+}
+
+.btn-danger:hover {
+  background: rgba(220, 38, 38, 0.32);
+  border-color: #ef4444;
+  color: #ffffff;
+}
+
+.shutdown-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(7, 8, 12, 0.94);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+}
+
+.shutdown-card {
+  max-width: 440px;
+  width: 100%;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1.75rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.shutdown-card h2 {
+  font-size: 1.25rem;
+  color: var(--text-primary);
+}
+
+.shutdown-card p {
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+}
+
+.shutdown-hint {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
 }
 
 

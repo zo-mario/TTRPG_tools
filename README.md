@@ -6,10 +6,11 @@ Applicazione web locale, minimale e ad alto contrasto per gestire sessioni del T
 
 ## Funzionalità principali
 
-- **Avvio rapido con un doppio clic**:
+- **Avvio e spegnimento rapidi**:
   - `Avvia_Daggerheart.bat` avvia il server locale e apre automaticamente la **Console Master (`/gm`)** nel browser.
   - Script `Crea_Shortcut_Desktop.ps1` incluso per creare un collegamento diretto sul Desktop di Windows.
   - Pulsante **"Apri Finestra Giocatori ↗"** direttamente nella Console Master per aprire `/display` in una finestra dedicata pronta da spostare sul secondo monitor (`F11`).
+  - Pulsante **"⏻ Termina sessione"** nella barra in alto della Console Master per salvare lo stato, chiudere la finestra giocatori e spegnere automaticamente il server locale e tutti i suoi processi.
 - **Due viste sincronizzate in tempo reale** (senza ricaricare la pagina):
   - **Console Master (`/gm`)**: controlli privati per Paura, cambio scena, sfondi, mappa, modifica token, misurazione distanze e **anteprima live** di ciò che vedono i giocatori.
   - **Schermo Giocatori (`/display`)**: finestra completamente pulita (nessun menu o pulsante).
@@ -23,7 +24,7 @@ Applicazione web locale, minimale e ad alto contrasto per gestire sessioni del T
 - **Modalità Combattimento (Mappa, Token e Righello)**:
   - Mappe da `assets/maps/` e immagini token opzionali da `assets/tokens/` (oppure token colorati/testuali con distinzione **PG** vs **Nemici**).
   - Spostamento fluido con **drag-and-drop** (o clic sulla mappa dopo aver selezionato un token).
-  - **Modifica dei token esistenti**: clicca un token sulla mappa o nell'elenco per cambiarne al volo **dimensione** (preset da *Piccolo* a *Colossale* o slider continuo), nome, tipo, colore, immagine e **status** (preset Daggerheart come *Vulnerabile*, *Trattenuto*, *Nascosto*, *Stordito*, *Avvelenato*, *A terra*, *In fiamme*, *Benedetto* + status personalizzati), mostrati direttamente sotto al token su entrambi gli schermi.
+  - **Modifica dei token esistenti e proporzione reale con la mappa**: clicca un token sulla mappa o nell'elenco per cambiarne al volo la **taglia fisica** (*Piccolo* `3.5 ft / 1 m`, *Medio* `5 ft / 1.5 m`, *Grande* `10 ft / 3 m`, *Enorme* `15 ft / 4.5 m`, *Colossale* `20 ft / 6 m` o slider continuo), nome, tipo, colore, immagine e **status** (preset Daggerheart + status personalizzati). I token si ridimensionano automaticamente in proporzione esatta alla **Larghezza mappa** configurata (un token Medio misura sempre `1.5 m` / `5 ft` anche con il righello!).
   - Toggle **Visibile / Nascosto** per singolo token (i token nascosti restano visibili semi-trasparenti solo al Master e non vengono nemmeno inviati allo schermo giocatori).
   - **Strumento Misura Distanze (Righello)**: attiva `Misura distanza`, trascina tra due punti sulla mappa per leggere la distanza in `ft`, `m` o `quadretti` insieme alla fascia di portata **Daggerheart** (*Mischia*, *Molto Vicino*, *Vicino*, *Lontano*, *Molto Lontano*), con opzione per mostrarla ai giocatori o tenerla privata.
   - **Coordinate normalizzate (`0.0`–`1.0`)**: token e misurazioni restano allineati su monitor con risoluzioni o proporzioni diverse.

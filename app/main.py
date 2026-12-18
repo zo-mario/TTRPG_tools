@@ -1,5 +1,10 @@
 """Entry point FastAPI per Daggerheart Dual-Screen Table."""
 
+import asyncio
+import os
+import signal
+import threading
+from collections.abc import Callable
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
@@ -28,19 +33,33 @@ DEFAULT_ASSETS_DIR = BASE_DIR / "assets"
 DEFAULT_STATE_FILE = BASE_DIR / "data" / "session_state.json"
 
 
+def _default_process_shutdown() -> None:
+    """Termina in modo pulito il processo server locale (con fallback garantito)."""
+    try:
+        os.kill(os.getpid(), signal.SIGINT)
+    except Exception:
+        pass
+    # Se un socket keep-alive trattiene Uvicorn, forza l'uscita pulita dopo 1.5s
+    timer = threading.Timer(1.5, lambda: os._exit(0))
+    timer.daemon = True
+    timer.start()
+
+
 def create_app(
     assets_dir: Path | None = None,
     state_file: Path | None = None,
+    on_shutdown: Callable[[], None] | None = None,
 ) -> FastAPI:
-    """Costruisce l'istanza FastAPI con percorsi configurabili (utile anche per i test)."""
+    """Costruisce l'istanza FastAPI con percorsi e callback di spegnimento configurabili."""
     resolved_assets = assets_dir or DEFAULT_ASSETS_DIR
     resolved_state = state_file or DEFAULT_STATE_FILE
 
     application = FastAPI(
         title="Daggerheart Dual-Screen Table",
         description="Applicazione locale doppio schermo per sessioni TTRPG Daggerheart.",
-        version="1.0.0",
+        version="1.2.0",
     )
+    application.state.on_shutdown = on_shutdown
 
     application.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
     templates = Jinja2Templates(directory=APP_DIR / "templates")
@@ -73,6 +92,21 @@ def create_app(
     async def player_display(request: Request) -> HTMLResponse:
         """Vista pulita per lo Schermo Giocatori (secondo monitor)."""
         return templates.TemplateResponse(request, "display.html")
+
+    # -----------------------------------------------------------------------
+    # Spegnimento controllato della sessione e del server
+    # -----------------------------------------------------------------------
+
+    @application.post("/api/shutdown")
+    async def shutdown_app() -> dict[str, str]:
+        """Salva lo stato, avvisa le finestre collegate e spegne il server locale."""
+        store.save()
+        await ws_manager.broadcast_shutdown()
+
+        callback = application.state.on_shutdown or _default_process_shutdown
+        loop = asyncio.get_running_loop()
+        loop.call_later(0.25, callback)
+        return {"status": "shutting_down"}
 
     # -----------------------------------------------------------------------
     # File immagine locali (assets/backgrounds, assets/maps, assets/tokens)
@@ -164,7 +198,7 @@ def create_app(
         return {"state": store.state.to_gm_payload()}
 
     # -----------------------------------------------------------------------
-    # API REST: Mappa combattimento e gestione Token
+    # API REST: Mappa combattimento, scala, righello e gestione Token
     # -----------------------------------------------------------------------
 
     @application.put("/api/map")
@@ -182,7 +216,7 @@ def create_app(
 
     @application.patch("/api/map/scale")
     async def update_map_scale(payload: MapScaleUpdateRequest) -> dict:
-        """Imposta larghezza stimata e unità di misura della mappa per il righello."""
+        """Imposta larghezza stimata e unità di misura della mappa per righello e token."""
         store.update_map_scale(payload)
         await ws_manager.broadcast_state(store.state)
         return {"state": store.state.to_gm_payload()}
@@ -209,7 +243,7 @@ def create_app(
 
     @application.patch("/api/tokens/{token_id}")
     async def patch_token(token_id: str, payload: TokenUpdateRequest) -> dict:
-        """Aggiorna posizione normalizzata, visibilità o aspetto di un token."""
+        """Aggiorna posizione normalizzata, diametro reale, status o visibilità di un token."""
         if payload.image is not None and not assets.exists("tokens", payload.image):
             raise HTTPException(
                 status_code=404,

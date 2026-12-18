@@ -53,6 +53,19 @@ class ConnectionManager:
         """Aggiorna le Console Master quando cambia il numero di client connessi."""
         await self._broadcast_role("gm", state, exclude=exclude)
 
+    async def broadcast_shutdown(self) -> None:
+        """Notifica tutte le finestre aperte (GM e Display) che il server sta per spegnersi."""
+        message = {"type": "shutdown"}
+        all_clients = list(self._gm_clients) + list(self._display_clients)
+        for ws in all_clients:
+            try:
+                await ws.send_json(message)
+                await ws.close(code=1000)
+            except Exception:
+                pass
+        self._gm_clients.clear()
+        self._display_clients.clear()
+
     async def _broadcast_role(
         self,
         role: ClientRole,
