@@ -12,7 +12,10 @@ from app.models import (
     BackgroundUpdateRequest,
     FearDeltaRequest,
     FearUpdateRequest,
+    MapUpdateRequest,
     ModeUpdateRequest,
+    TokenCreateRequest,
+    TokenUpdateRequest,
 )
 from app.state import StateStore
 from app.ws_manager import ClientRole, ConnectionManager
@@ -23,7 +26,7 @@ APP_DIR = Path(__file__).resolve().parent
 app = FastAPI(
     title="Daggerheart Dual-Screen Table",
     description="Applicazione locale doppio schermo per sessioni TTRPG Daggerheart.",
-    version="0.3.0",
+    version="0.4.0",
 )
 
 app.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
@@ -109,7 +112,7 @@ async def websocket_endpoint(
 
 
 # ---------------------------------------------------------------------------
-# API REST per stato, Punti Paura, cambio vista e sfondo narrativo
+# API REST: stato, modalità, Punti Paura, sfondo narrativo
 # ---------------------------------------------------------------------------
 
 
@@ -159,5 +162,74 @@ async def update_background(payload: BackgroundUpdateRequest) -> dict:
         )
 
     store.set_background(payload.background)
+    await ws_manager.broadcast_state(store.state)
+    return {"state": store.state.to_gm_payload()}
+
+
+# ---------------------------------------------------------------------------
+# API REST: Mappa combattimento e gestione Token
+# ---------------------------------------------------------------------------
+
+
+@app.put("/api/map")
+async def update_combat_map(payload: MapUpdateRequest) -> dict:
+    """Imposta la mappa di combattimento attiva o torna all'area neutra."""
+    if payload.combat_map is not None and not assets.exists("maps", payload.combat_map):
+        raise HTTPException(
+            status_code=404,
+            detail=f"Mappa '{payload.combat_map}' non trovata in assets/maps/.",
+        )
+
+    store.set_combat_map(payload.combat_map)
+    await ws_manager.broadcast_state(store.state)
+    return {"state": store.state.to_gm_payload()}
+
+
+@app.post("/api/tokens", status_code=201)
+async def create_token(payload: TokenCreateRequest) -> dict:
+    """Aggiunge un nuovo token sulla mappa di combattimento."""
+    if payload.image is not None and not assets.exists("tokens", payload.image):
+        raise HTTPException(
+            status_code=404,
+            detail=f"Immagine token '{payload.image}' non trovata in assets/tokens/.",
+        )
+
+    token = store.add_token(payload)
+    await ws_manager.broadcast_state(store.state)
+    return {"token": token.model_dump(), "state": store.state.to_gm_payload()}
+
+
+@app.patch("/api/tokens/{token_id}")
+async def patch_token(token_id: str, payload: TokenUpdateRequest) -> dict:
+    """Aggiorna posizione normalizzata, visibilità o aspetto di un token."""
+    if payload.image is not None and not assets.exists("tokens", payload.image):
+        raise HTTPException(
+            status_code=404,
+            detail=f"Immagine token '{payload.image}' non trovata in assets/tokens/.",
+        )
+
+    token = store.update_token(token_id, payload)
+    if token is None:
+        raise HTTPException(status_code=404, detail="Token non trovato.")
+
+    await ws_manager.broadcast_state(store.state)
+    return {"token": token.model_dump(), "state": store.state.to_gm_payload()}
+
+
+@app.delete("/api/tokens/{token_id}")
+async def delete_token(token_id: str) -> dict:
+    """Rimuove un singolo token dalla mappa."""
+    removed = store.remove_token(token_id)
+    if not removed:
+        raise HTTPException(status_code=404, detail="Token non trovato.")
+
+    await ws_manager.broadcast_state(store.state)
+    return {"state": store.state.to_gm_payload()}
+
+
+@app.delete("/api/tokens")
+async def clear_all_tokens() -> dict:
+    """Rimuove tutti i token dalla mappa."""
+    store.clear_tokens()
     await ws_manager.broadcast_state(store.state)
     return {"state": store.state.to_gm_payload()}

@@ -9,9 +9,17 @@
 <body class="display-body">
   <!-- Contenitore a schermo intero, privo di menu o barre -->
   <main id="display-stage" class="display-stage" data-mode="fear">
-    <!-- Area centrale per sfondi narrativi e mappe -->
-    <div id="display-scene-layer" class="display-scene-layer">
+    <!-- Area centrale per sfondo narrativo -->
+    <div id="display-narrative-layer" class="display-scene-layer">
       <img id="display-bg-image" class="scene-image is-hidden" alt="" />
+    </div>
+
+    <!-- Area centrale per mappa combattimento e token visibili -->
+    <div id="display-combat-layer" class="display-scene-layer is-hidden">
+      <div id="display-map-frame" class="map-frame map-frame-neutral">
+        <img id="display-map-image" class="map-image is-hidden" alt="" />
+        <div id="display-token-layer" class="token-layer"></div>
+      </div>
     </div>
 
     <!-- Indicatore Punti Paura: centrato in modalità Solo Paura, discreto in alto a destra nelle altre -->

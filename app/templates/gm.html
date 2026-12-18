@@ -94,8 +94,16 @@
         </div>
 
         <div id="gm-preview" class="preview-stage" data-mode="fear">
-          <img id="preview-scene-image" class="scene-image is-hidden" alt="" />
+          <img id="preview-bg-image" class="scene-image is-hidden" alt="" />
+
+          <!-- Mini mappa con soli token visibili ai giocatori -->
+          <div id="preview-map-frame" class="map-frame is-hidden">
+            <img id="preview-map-image" class="map-image is-hidden" alt="" />
+            <div id="preview-token-layer" class="token-layer"></div>
+          </div>
+
           <div id="preview-scene-note" class="preview-scene-note"></div>
+
           <div id="preview-fear-widget" class="fear-widget fear-size-md">
             <span class="fear-label">PAURA</span>
             <span id="preview-fear-number" class="fear-number">0</span>
@@ -105,10 +113,117 @@
       </article>
     </section>
 
-    <!-- Colonna destra: preparazione e selezione delle scene -->
+    <!-- Colonna destra: preparazione privata di sfondi narrativi e mappa combattimento -->
     <section class="gm-workspace">
-      <!-- Pannello Modalità Narrativa -->
-      <article class="panel">
+      <!-- Schede di lavoro della Console Master (indipendenti da cosa vedono i giocatori) -->
+      <div class="workspace-tabs" role="tablist">
+        <button type="button" class="btn workspace-tab is-active" data-tab="combat">
+          Mappa e Token
+        </button>
+        <button type="button" class="btn workspace-tab" data-tab="narrative">
+          Sfondo Narrativo
+        </button>
+      </div>
+
+      <!-- TAB 1: Modalità Combattimento (Mappa + Token) -->
+      <article id="tab-combat" class="panel">
+        <div class="panel-header-row">
+          <div>
+            <h2 class="panel-title">Mappa Combattimento e Token</h2>
+            <p class="panel-subtitle">
+              Trascina i token sulla mappa (oppure seleziona un token e clicca per spostarlo). I token <strong>nascosti</strong> sono visibili solo qui.
+            </p>
+          </div>
+          <button type="button" id="show-combat-btn" class="btn btn-secondary btn-sm">
+            Mostra ai giocatori
+          </button>
+        </div>
+
+        <!-- Selezione mappa da assets/maps/ -->
+        <div class="map-toolbar">
+          <label for="map-select" class="field-label">Mappa attiva (<code>assets/maps/</code>)</label>
+          <select id="map-select" class="input map-select">
+            <option value="">Area neutra scura (nessuna mappa)</option>
+          </select>
+        </div>
+
+        <!-- Area interattiva della mappa con coordinate normalizzate (0.0 - 1.0) -->
+        <div id="gm-map-stage" class="gm-map-stage">
+          <div id="gm-map-frame" class="map-frame map-frame-neutral">
+            <img id="gm-map-image" class="map-image is-hidden" alt="Mappa combattimento" draggable="false" />
+            <div id="gm-token-layer" class="token-layer"></div>
+          </div>
+        </div>
+
+        <!-- Controlli Token: aggiunta + elenco -->
+        <div class="combat-bottom-grid">
+          <!-- Form aggiunta token -->
+          <form id="token-create-form" class="subpanel">
+            <h3 class="subpanel-title">Aggiungi Token</h3>
+
+            <div class="form-row-2">
+              <label class="field-group">
+                <span class="field-label">Nome</span>
+                <input id="token-name-input" type="text" class="input" maxlength="40" placeholder="Es. Lyra o Goblin 1" required />
+              </label>
+
+              <label class="field-group">
+                <span class="field-label">Tipo</span>
+                <select id="token-kind-select" class="input">
+                  <option value="pg">PG (Giocatore)</option>
+                  <option value="enemy">Nemico / PNG</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="form-row-3">
+              <label class="field-group">
+                <span class="field-label">Colore</span>
+                <input id="token-color-input" type="color" class="input color-input" value="#38bdf8" />
+              </label>
+
+              <label class="field-group">
+                <span class="field-label">Dimensione</span>
+                <select id="token-size-select" class="input">
+                  <option value="0.045">Piccolo</option>
+                  <option value="0.065" selected>Normale</option>
+                  <option value="0.095">Grande</option>
+                  <option value="0.13">Enorme</option>
+                </select>
+              </label>
+
+              <label class="field-group">
+                <span class="field-label">Immagine (<code>assets/tokens/</code>)</span>
+                <select id="token-image-select" class="input">
+                  <option value="">Solo colore e nome</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="form-footer-row">
+              <label class="toggle-row">
+                <input id="token-hidden-checkbox" type="checkbox" />
+                <span>Inizia nascosto (imboscata)</span>
+              </label>
+              <button type="submit" class="btn btn-primary btn-sm">+ Aggiungi</button>
+            </div>
+          </form>
+
+          <!-- Elenco token attivi sulla mappa -->
+          <div class="subpanel">
+            <div class="panel-header-row">
+              <h3 class="subpanel-title">Token sulla mappa (<span id="token-count">0</span>)</h3>
+              <button type="button" id="clear-tokens-btn" class="btn btn-ghost btn-sm">Svuota tutti</button>
+            </div>
+            <div id="token-list" class="token-list">
+              <!-- Popolato da gm.js -->
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- TAB 2: Modalità Narrativa -->
+      <article id="tab-narrative" class="panel is-hidden">
         <div class="panel-header-row">
           <div>
             <h2 class="panel-title">Sfondo Narrativo</h2>
