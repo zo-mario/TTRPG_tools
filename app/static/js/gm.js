@@ -1,9 +1,10 @@
 /* ==========================================================================
    Console Master (/gm)
-   Gestisce comandi REST, scansione asset, mappa interattiva e anteprima live.
+   Gestisce comandi REST, scansione asset, mappa interattiva, righello,
+   modifica token (dimensioni e status), finestra giocatori e anteprima live.
    ========================================================================== */
 
-// --- Riferimenti elementi barra superiore e Punti Paura ---
+// --- Barra superiore e controlli Paura ---
 const wsStatusEl = document.getElementById("ws-status");
 const displayCountEl = document.getElementById("display-count");
 const gmFearValueEl = document.getElementById("gm-fear-value");
@@ -11,26 +12,55 @@ const fearDirectInputEl = document.getElementById("fear-direct-input");
 const fearVisibleToggleEl = document.getElementById("fear-visible-toggle");
 const fearPipsToggleEl = document.getElementById("fear-pips-toggle");
 
-// --- Riferimenti anteprima live giocatori ---
+// --- Anteprima live giocatori ---
 const previewStageEl = document.getElementById("gm-preview");
 const previewModeBadgeEl = document.getElementById("preview-mode-badge");
 const previewBgImageEl = document.getElementById("preview-bg-image");
 const previewMapFrameEl = document.getElementById("preview-map-frame");
 const previewMapImageEl = document.getElementById("preview-map-image");
 const previewTokenLayerEl = document.getElementById("preview-token-layer");
+const previewRulerLayerEl = document.getElementById("preview-ruler-layer");
+const previewRulerSvgEl = document.getElementById("preview-ruler-svg");
 const previewSceneNoteEl = document.getElementById("preview-scene-note");
 const previewFearWidgetEl = document.getElementById("preview-fear-widget");
 const previewFearNumberEl = document.getElementById("preview-fear-number");
 const previewFearPipsEl = document.getElementById("preview-fear-pips");
 
-// --- Riferimenti sfondi narrativi, mappa e token ---
+// --- Sfondi, Mappa e Righello ---
 const backgroundsGridEl = document.getElementById("backgrounds-grid");
 const mapSelectEl = document.getElementById("map-select");
+const mapHintTextEl = document.getElementById("map-hint-text");
+const rulerModeBtnEl = document.getElementById("ruler-mode-btn");
+const rulerClearBtnEl = document.getElementById("ruler-clear-btn");
+const rulerPublicToggleEl = document.getElementById("ruler-public-toggle");
+const mapScaleWidthInputEl = document.getElementById("map-scale-width");
+const mapScaleUnitSelectEl = document.getElementById("map-scale-unit");
+
 const gmMapStageEl = document.getElementById("gm-map-stage");
 const gmMapFrameEl = document.getElementById("gm-map-frame");
 const gmMapImageEl = document.getElementById("gm-map-image");
 const gmTokenLayerEl = document.getElementById("gm-token-layer");
+const gmRulerLayerEl = document.getElementById("gm-ruler-layer");
+const gmRulerSvgEl = document.getElementById("gm-ruler-svg");
+const gmRulerLabelEl = document.getElementById("gm-ruler-label");
 
+// --- Pannello Modifica Token selezionato ---
+const tokenEditorEmptyEl = document.getElementById("token-editor-empty");
+const tokenEditorBodyEl = document.getElementById("token-editor-body");
+const editorDeselectBtnEl = document.getElementById("editor-deselect-btn");
+const editTokenNameEl = document.getElementById("edit-token-name");
+const editTokenKindEl = document.getElementById("edit-token-kind");
+const editTokenColorEl = document.getElementById("edit-token-color");
+const editTokenImageEl = document.getElementById("edit-token-image");
+const editTokenSizeRangeEl = document.getElementById("edit-token-size-range");
+const editTokenSizeValueEl = document.getElementById("edit-token-size-value");
+const editActiveStatusesEl = document.getElementById("edit-active-statuses");
+const editCustomStatusFormEl = document.getElementById("edit-custom-status-form");
+const editCustomStatusInputEl = document.getElementById("edit-custom-status-input");
+const sizePresetButtons = document.querySelectorAll(".size-preset-btn");
+const statusPresetButtons = document.querySelectorAll(".status-preset-btn");
+
+// --- Form creazione token ed elenco token ---
 const tokenCreateFormEl = document.getElementById("token-create-form");
 const tokenNameInputEl = document.getElementById("token-name-input");
 const tokenKindSelectEl = document.getElementById("token-kind-select");
@@ -58,6 +88,7 @@ const DEFAULT_KIND_COLORS = {
 
 const MAX_VISIBLE_PIPS = 12;
 const DEFAULT_MAP_RATIO = 16 / 9;
+const SVG_NS = "http://www.w3.org/2000/svg";
 
 // Stato locale della Console Master
 let currentState = null;
@@ -65,15 +96,15 @@ let currentAssets = { backgrounds: [], maps: [], tokens: [] };
 let lastAssetsSignature = "";
 let selectedTokenId = null;
 let gmMapRatio = DEFAULT_MAP_RATIO;
-let draggingState = null; // { tokenId, el, lastSentAt, moved }
+let draggingState = null; // Trascinamento token in corso
+let rulerToolActive = false; // Strumento righello attivo
+let measuringState = null; // Misurazione in corso { x1, y1, x2, y2, lastSentAt }
+let playerDisplayWindow = null;
 
 /* --------------------------------------------------------------------------
    Funzioni di utilità generali
    -------------------------------------------------------------------------- */
 
-/**
- * Invia una richiesta JSON alle API Python del backend.
- */
 async function sendApi(url, method, body) {
   const options = { method, headers: {} };
   if (body !== undefined) {
@@ -87,16 +118,10 @@ async function sendApi(url, method, body) {
   return response;
 }
 
-/**
- * Limita un numero nell'intervallo [0.0, 1.0] per coordinate normalizzate sicure.
- */
 function clamp01(value) {
   return Math.max(0, Math.min(1, value));
 }
 
-/**
- * Ricava 1-2 iniziali leggibili dal nome di un token testuale.
- */
 function getInitials(name) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) {
@@ -108,11 +133,13 @@ function getInitials(name) {
   return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
-/**
- * Ridimensiona una cornice mappa (.map-frame) esattamente alle proporzioni
- * dell'immagine corrente, così (x, y) in [0.0, 1.0] corrisponde allo stesso
- * punto sia sul monitor del Master sia su quello dei giocatori.
- */
+function getSelectedToken() {
+  if (!currentState || !selectedTokenId) {
+    return null;
+  }
+  return (currentState.tokens || []).find((t) => t.id === selectedTokenId) || null;
+}
+
 function fitFrameToContainer(containerEl, frameEl, ratio) {
   const stageW = containerEl.clientWidth;
   const stageH = containerEl.clientHeight;
@@ -129,6 +156,45 @@ function fitFrameToContainer(containerEl, frameEl, ratio) {
 
   frameEl.style.width = `${Math.floor(width)}px`;
   frameEl.style.height = `${Math.floor(height)}px`;
+}
+
+/**
+ * Calcola la distanza reale usando le proporzioni effettive della mappa e
+ * restituisce misura + fascia di distanza Daggerheart.
+ */
+function formatRulerDistance(ruler, scaleWidth, scaleUnit, mapRatio) {
+  const dx = (ruler.x2 - ruler.x1) * scaleWidth;
+  const dy = ((ruler.y2 - ruler.y1) / mapRatio) * scaleWidth;
+  const dist = Math.hypot(dx, dy);
+
+  let feet = dist;
+  let formatted = "";
+  if (scaleUnit === "ft") {
+    feet = dist;
+    formatted = `${Math.round(dist)} ft`;
+  } else if (scaleUnit === "m") {
+    feet = dist * 3.28084;
+    formatted = `${dist < 10 ? dist.toFixed(1) : Math.round(dist)} m`;
+  } else {
+    feet = dist * 5;
+    const sqVal = dist < 10 ? dist.toFixed(1) : Math.round(dist);
+    formatted = `${sqVal} quad. (${Math.round(feet)} ft)`;
+  }
+
+  let band = "Fuori portata";
+  if (feet <= 5) {
+    band = "Mischia (Melee)";
+  } else if (feet <= 15) {
+    band = "Molto Vicino";
+  } else if (feet <= 30) {
+    band = "Vicino (Close)";
+  } else if (feet <= 60) {
+    band = "Lontano (Far)";
+  } else if (feet <= 120) {
+    band = "Molto Lontano";
+  }
+
+  return `${formatted} · ${band}`;
 }
 
 /* --------------------------------------------------------------------------
@@ -148,7 +214,7 @@ async function refreshAssets(forceRender = false) {
       lastAssetsSignature = signature;
       renderBackgroundsGrid();
       renderMapSelect();
-      renderTokenImageSelect();
+      renderTokenImageSelects();
     }
   } catch (err) {
     console.error("Impossibile aggiornare elenco file:", err);
@@ -224,35 +290,118 @@ function renderMapSelect() {
   mapSelectEl.value = activeMap;
 }
 
-function renderTokenImageSelect() {
-  const prevValue = tokenImageSelectEl.value;
-  tokenImageSelectEl.innerHTML = "";
-
+function populateTokenImageSelect(selectEl, preserveValue) {
+  selectEl.innerHTML = "";
   const noneOpt = document.createElement("option");
   noneOpt.value = "";
   noneOpt.textContent = "Solo colore e nome";
-  tokenImageSelectEl.appendChild(noneOpt);
+  selectEl.appendChild(noneOpt);
 
   currentAssets.tokens.forEach((filename) => {
     const opt = document.createElement("option");
     opt.value = filename;
     opt.textContent = filename;
-    tokenImageSelectEl.appendChild(opt);
+    selectEl.appendChild(opt);
   });
 
-  if (currentAssets.tokens.includes(prevValue)) {
-    tokenImageSelectEl.value = prevValue;
+  if (preserveValue && currentAssets.tokens.includes(preserveValue)) {
+    selectEl.value = preserveValue;
+  } else {
+    selectEl.value = "";
   }
 }
 
+function renderTokenImageSelects() {
+  populateTokenImageSelect(tokenImageSelectEl, tokenImageSelectEl.value);
+  const selected = getSelectedToken();
+  populateTokenImageSelect(editTokenImageEl, selected ? selected.image || "" : "");
+}
+
 /* --------------------------------------------------------------------------
-   Rendering Token sulla mappa del Master e nell'anteprima live giocatori
+   Rendering Righello (mappa GM e anteprima giocatori)
    -------------------------------------------------------------------------- */
 
-/**
- * Crea l'elemento DOM di un singolo token.
- * Se interactive = true abilita selezione, drag-and-drop e indicazione "Nascosto".
- */
+function drawRulerSvg(svgEl, frameEl, ruler, compact = false) {
+  const width = frameEl.clientWidth;
+  const height = frameEl.clientHeight;
+  if (width <= 0 || height <= 0) {
+    return;
+  }
+
+  svgEl.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svgEl.innerHTML = "";
+
+  const x1 = ruler.x1 * width;
+  const y1 = ruler.y1 * height;
+  const x2 = ruler.x2 * width;
+  const y2 = ruler.y2 * height;
+
+  const shadowLine = document.createElementNS(SVG_NS, "line");
+  shadowLine.setAttribute("x1", String(x1));
+  shadowLine.setAttribute("y1", String(y1));
+  shadowLine.setAttribute("x2", String(x2));
+  shadowLine.setAttribute("y2", String(y2));
+  shadowLine.setAttribute("stroke", "rgba(0, 0, 0, 0.85)");
+  shadowLine.setAttribute("stroke-width", compact ? "3" : "6");
+  shadowLine.setAttribute("stroke-linecap", "round");
+
+  const mainLine = document.createElementNS(SVG_NS, "line");
+  mainLine.setAttribute("x1", String(x1));
+  mainLine.setAttribute("y1", String(y1));
+  mainLine.setAttribute("x2", String(x2));
+  mainLine.setAttribute("y2", String(y2));
+  mainLine.setAttribute("stroke", ruler.visible_to_players ? "#facc15" : "#38bdf8");
+  mainLine.setAttribute("stroke-width", compact ? "1.5" : "3");
+  mainLine.setAttribute("stroke-dasharray", compact ? "4 3" : "8 6");
+  mainLine.setAttribute("stroke-linecap", "round");
+
+  const startDot = document.createElementNS(SVG_NS, "circle");
+  startDot.setAttribute("cx", String(x1));
+  startDot.setAttribute("cy", String(y1));
+  startDot.setAttribute("r", compact ? "2.5" : "5");
+  startDot.setAttribute("fill", ruler.visible_to_players ? "#facc15" : "#38bdf8");
+  startDot.setAttribute("stroke", "#090b10");
+  startDot.setAttribute("stroke-width", compact ? "1" : "2");
+
+  const endDot = document.createElementNS(SVG_NS, "circle");
+  endDot.setAttribute("cx", String(x2));
+  endDot.setAttribute("cy", String(y2));
+  endDot.setAttribute("r", compact ? "2.5" : "5");
+  endDot.setAttribute("fill", ruler.visible_to_players ? "#facc15" : "#38bdf8");
+  endDot.setAttribute("stroke", "#090b10");
+  endDot.setAttribute("stroke-width", compact ? "1" : "2");
+
+  svgEl.append(shadowLine, mainLine, startDot, endDot);
+}
+
+function renderGmRuler(ruler) {
+  if (!ruler) {
+    gmRulerLayerEl.classList.add("is-hidden");
+    gmRulerSvgEl.innerHTML = "";
+    rulerClearBtnEl.classList.add("is-hidden");
+    return;
+  }
+
+  gmRulerLayerEl.classList.remove("is-hidden");
+  rulerClearBtnEl.classList.remove("is-hidden");
+  drawRulerSvg(gmRulerSvgEl, gmMapFrameEl, ruler, false);
+
+  const scaleWidth = currentState ? currentState.map_scale_width : 120;
+  const scaleUnit = currentState ? currentState.map_scale_unit : "ft";
+  const distText = formatRulerDistance(ruler, scaleWidth, scaleUnit, gmMapRatio);
+  const visibilityNote = ruler.visible_to_players ? "" : " (Solo GM)";
+
+  const midX = Math.max(12, Math.min(88, ((ruler.x1 + ruler.x2) / 2) * 100));
+  const midY = Math.max(12, Math.min(92, ((ruler.y1 + ruler.y2) / 2) * 100));
+  gmRulerLabelEl.style.left = `${midX}%`;
+  gmRulerLabelEl.style.top = `${midY}%`;
+  gmRulerLabelEl.textContent = `${distText}${visibilityNote}`;
+}
+
+/* --------------------------------------------------------------------------
+   Rendering Token sulla mappa del Master, nell'editor e nell'elenco
+   -------------------------------------------------------------------------- */
+
 function buildTokenElement(token, interactive) {
   const el = document.createElement("div");
   el.className = `map-token kind-${token.kind}`;
@@ -292,10 +441,27 @@ function buildTokenElement(token, interactive) {
     el.appendChild(hiddenBadge);
   }
 
+  const metaStack = document.createElement("div");
+  metaStack.className = "token-meta-stack";
+
   const label = document.createElement("span");
   label.className = "token-name-tag";
   label.textContent = token.name;
-  el.appendChild(label);
+  metaStack.appendChild(label);
+
+  if (token.statuses && token.statuses.length > 0) {
+    const statusRow = document.createElement("div");
+    statusRow.className = "token-status-row";
+    token.statuses.forEach((statusText) => {
+      const badge = document.createElement("span");
+      badge.className = "token-status-badge";
+      badge.textContent = statusText;
+      statusRow.appendChild(badge);
+    });
+    metaStack.appendChild(statusRow);
+  }
+
+  el.appendChild(metaStack);
 
   if (interactive) {
     attachTokenDragHandlers(el, token.id);
@@ -304,17 +470,19 @@ function buildTokenElement(token, interactive) {
   return el;
 }
 
-/**
- * Abilita il trascinamento fluido (Pointer Events) con invio di coordinate
- * normalizzate (0.0 - 1.0) al backend Python.
- */
 function attachTokenDragHandlers(el, tokenId) {
   el.addEventListener("pointerdown", (event) => {
+    // Se il righello è attivo, lascia che il pointerdown raggiunga la mappa per misurare dal token
+    if (rulerToolActive) {
+      return;
+    }
+
     event.stopPropagation();
     event.preventDefault();
 
     selectedTokenId = tokenId;
     highlightSelectedToken();
+    renderTokenEditor();
 
     el.setPointerCapture(event.pointerId);
     el.classList.add("is-dragging");
@@ -352,11 +520,9 @@ function attachTokenDragHandlers(el, tokenId) {
     draggingState.lastX = normX;
     draggingState.lastY = normY;
 
-    // Aggiorna subito la posizione visiva per un trascinamento reattivo
     el.style.left = `${normX * 100}%`;
     el.style.top = `${normY * 100}%`;
 
-    // Sincronizza in tempo reale con un piccolo limite di frequenza (~80 ms)
     const now = performance.now();
     if (draggingState.moved && now - draggingState.lastSentAt > 80) {
       draggingState.lastSentAt = now;
@@ -375,7 +541,6 @@ function attachTokenDragHandlers(el, tokenId) {
     el.classList.remove("is-dragging");
     draggingState = null;
 
-    // Invia sempre la posizione finale esatta al termine del trascinamento
     if (moved && lastX !== null && lastY !== null) {
       sendApi(`/api/tokens/${encodeURIComponent(tokenId)}`, "PATCH", {
         x: Number(lastX.toFixed(4)),
@@ -388,9 +553,6 @@ function attachTokenDragHandlers(el, tokenId) {
   el.addEventListener("pointercancel", finishDrag);
 }
 
-/**
- * Evidenzia il token selezionato sia sulla mappa sia nella lista laterale.
- */
 function highlightSelectedToken() {
   gmTokenLayerEl.querySelectorAll(".map-token").forEach((node) => {
     node.classList.toggle("is-selected", node.dataset.tokenId === selectedTokenId);
@@ -400,8 +562,75 @@ function highlightSelectedToken() {
   });
 }
 
+/**
+ * Aggiorna il pannello di modifica del token selezionato (dimensione, status, dettagli).
+ */
+function renderTokenEditor() {
+  const token = getSelectedToken();
+  const hasToken = token !== null;
+
+  tokenEditorEmptyEl.classList.toggle("is-hidden", hasToken);
+  tokenEditorBodyEl.classList.toggle("is-hidden", !hasToken);
+  editorDeselectBtnEl.classList.toggle("is-hidden", !hasToken);
+
+  if (!token) {
+    return;
+  }
+
+  if (document.activeElement !== editTokenNameEl) {
+    editTokenNameEl.value = token.name;
+  }
+  editTokenKindEl.value = token.kind;
+  editTokenColorEl.value = token.color;
+  populateTokenImageSelect(editTokenImageEl, token.image || "");
+
+  editTokenSizeRangeEl.value = String(token.size);
+  editTokenSizeValueEl.textContent = `${(token.size * 100).toFixed(1)}%`;
+
+  sizePresetButtons.forEach((btn) => {
+    const presetVal = Number.parseFloat(btn.dataset.tokenSize);
+    btn.classList.toggle("is-active", Math.abs(presetVal - token.size) < 0.004);
+  });
+
+  // Renderizza chip degli status attivi con pulsante rimozione rapida
+  const statuses = token.statuses || [];
+  editActiveStatusesEl.innerHTML = "";
+  if (statuses.length === 0) {
+    const none = document.createElement("span");
+    none.className = "field-label";
+    none.textContent = "Nessuno status attivo.";
+    editActiveStatusesEl.appendChild(none);
+  } else {
+    statuses.forEach((statusText) => {
+      const chip = document.createElement("span");
+      chip.className = "status-chip";
+      chip.textContent = statusText;
+
+      const removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "status-chip-remove";
+      removeBtn.setAttribute("aria-label", `Rimuovi ${statusText}`);
+      removeBtn.textContent = "×";
+      removeBtn.addEventListener("click", () => {
+        const nextStatuses = statuses.filter((s) => s !== statusText);
+        sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", {
+          statuses: nextStatuses,
+        });
+      });
+
+      chip.appendChild(removeBtn);
+      editActiveStatusesEl.appendChild(chip);
+    });
+  }
+
+  // Evidenzia i preset status già attivi sul token
+  const lowerSet = new Set(statuses.map((s) => s.toLowerCase()));
+  statusPresetButtons.forEach((btn) => {
+    btn.classList.toggle("is-active", lowerSet.has(btn.dataset.status.toLowerCase()));
+  });
+}
+
 function renderGmCombatBoard(state) {
-  // Aggiorna l'immagine della mappa nell'editor GM
   if (state.combat_map) {
     const src = `/assets/maps/${encodeURIComponent(state.combat_map)}`;
     gmMapFrameEl.classList.remove("map-frame-neutral");
@@ -420,12 +649,15 @@ function renderGmCombatBoard(state) {
 
   fitFrameToContainer(gmMapStageEl, gmMapFrameEl, gmMapRatio);
 
-  // Non ricreare i nodi DOM mentre l'utente sta trascinando un token
   if (!draggingState) {
     gmTokenLayerEl.innerHTML = "";
     (state.tokens || []).forEach((token) => {
       gmTokenLayerEl.appendChild(buildTokenElement(token, true));
     });
+  }
+
+  if (!measuringState) {
+    renderGmRuler(state.ruler || null);
   }
 }
 
@@ -454,6 +686,12 @@ function renderTokenList(tokens) {
     swatch.className = "token-swatch";
     swatch.style.background = token.color;
 
+    const textCol = document.createElement("div");
+    textCol.className = "token-row-text";
+
+    const topRow = document.createElement("div");
+    topRow.className = "token-row-top";
+
     const name = document.createElement("span");
     name.className = "token-row-name";
     name.textContent = token.name;
@@ -462,9 +700,22 @@ function renderTokenList(tokens) {
     kindTag.className = `token-kind-tag kind-${token.kind}`;
     kindTag.textContent = token.kind === "pg" ? "PG" : "Nemico";
 
-    info.appendChild(swatch);
-    info.appendChild(name);
-    info.appendChild(kindTag);
+    topRow.append(name, kindTag);
+    textCol.appendChild(topRow);
+
+    if (token.statuses && token.statuses.length > 0) {
+      const statusList = document.createElement("div");
+      statusList.className = "token-row-statuses";
+      token.statuses.forEach((st) => {
+        const pill = document.createElement("span");
+        pill.className = "token-row-status-pill";
+        pill.textContent = st;
+        statusList.appendChild(pill);
+      });
+      textCol.appendChild(statusList);
+    }
+
+    info.append(swatch, textCol);
 
     const actions = document.createElement("div");
     actions.className = "token-row-actions";
@@ -473,7 +724,6 @@ function renderTokenList(tokens) {
     visBtn.type = "button";
     visBtn.className = token.visible ? "btn btn-sm btn-secondary" : "btn btn-sm btn-vis-hidden";
     visBtn.textContent = token.visible ? "Visibile" : "Nascosto";
-    visBtn.title = "Mostra o nascondi questo token sullo schermo giocatori";
     visBtn.addEventListener("click", (event) => {
       event.stopPropagation();
       sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", {
@@ -493,15 +743,13 @@ function renderTokenList(tokens) {
       sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "DELETE");
     });
 
-    actions.appendChild(visBtn);
-    actions.appendChild(delBtn);
-
-    row.appendChild(info);
-    row.appendChild(actions);
+    actions.append(visBtn, delBtn);
+    row.append(info, actions);
 
     row.addEventListener("click", () => {
       selectedTokenId = selectedTokenId === token.id ? null : token.id;
       highlightSelectedToken();
+      renderTokenEditor();
     });
 
     tokenListEl.appendChild(row);
@@ -541,9 +789,9 @@ function renderPlayerPreview(state) {
   previewFearWidgetEl.classList.toggle("is-hidden", !fear.visible);
   renderPreviewPips(fear.count, fear.show_pips);
 
-  // Ripristina i layer dell'anteprima
   previewBgImageEl.classList.add("is-hidden");
   previewMapFrameEl.classList.add("is-hidden");
+  previewRulerLayerEl.classList.add("is-hidden");
   previewSceneNoteEl.textContent = "";
 
   if (state.mode === "fear") {
@@ -565,7 +813,7 @@ function renderPlayerPreview(state) {
     return;
   }
 
-  // Modalità combattimento nell'anteprima: mostra SOLO i token visibili ai giocatori
+  // Modalità combattimento nell'anteprima: mostra solo token e righello visibili ai giocatori
   previewMapFrameEl.classList.remove("is-hidden");
   if (state.combat_map) {
     const src = `/assets/maps/${encodeURIComponent(state.combat_map)}`;
@@ -588,12 +836,16 @@ function renderPlayerPreview(state) {
     .forEach((token) => {
       previewTokenLayerEl.appendChild(buildTokenElement(token, false));
     });
+
+  if (state.ruler && state.ruler.visible_to_players) {
+    previewRulerLayerEl.classList.remove("is-hidden");
+    drawRulerSvg(previewRulerSvgEl, previewMapFrameEl, state.ruler, true);
+  }
 }
 
 function renderState(state, meta) {
   currentState = state;
 
-  // Se il token selezionato è stato eliminato, azzera la selezione
   if (selectedTokenId && !(state.tokens || []).some((t) => t.id === selectedTokenId)) {
     selectedTokenId = null;
   }
@@ -603,12 +855,11 @@ function renderState(state, meta) {
     displayCountEl.classList.toggle("status-online", meta.display_clients > 0);
   }
 
-  // Modalità attiva
   modeButtons.forEach((btn) => {
     btn.classList.toggle("is-active", btn.dataset.mode === state.mode);
   });
 
-  // Controlli Punti Paura
+  // Controlli Paura
   const fear = state.fear;
   gmFearValueEl.textContent = String(fear.count);
   if (document.activeElement !== fearDirectInputEl) {
@@ -621,19 +872,40 @@ function renderState(state, meta) {
     btn.classList.toggle("is-active", btn.dataset.size === fear.size);
   });
 
-  // Sfondi, Mappa, Token e Anteprima
+  // Controlli scala mappa
+  if (document.activeElement !== mapScaleWidthInputEl) {
+    mapScaleWidthInputEl.value = String(state.map_scale_width || 120);
+  }
+  mapScaleUnitSelectEl.value = state.map_scale_unit || "ft";
+
   renderBackgroundsGrid();
   renderMapSelect();
   renderGmCombatBoard(state);
   renderTokenList(state.tokens || []);
+  renderTokenEditor();
   renderPlayerPreview(state);
 }
 
 /* --------------------------------------------------------------------------
-   Collegamento eventi UI della Console Master
+   Eventi barra superiore, apertura Finestra Giocatori e controlli Paura
    -------------------------------------------------------------------------- */
 
-// Schede di lavoro della colonna destra (Combattimento / Narrativa)
+// Apre lo Schermo Giocatori in una finestra dedicata pronta per il secondo monitor
+document.getElementById("open-display-btn").addEventListener("click", () => {
+  if (playerDisplayWindow && !playerDisplayWindow.closed) {
+    playerDisplayWindow.focus();
+    return;
+  }
+  playerDisplayWindow = window.open(
+    "/display",
+    "daggerheart_player_display",
+    "popup=yes,width=1280,height=720,menubar=no,toolbar=no,location=no,status=no",
+  );
+  if (!playerDisplayWindow) {
+    window.open("/display", "_blank", "noopener");
+  }
+});
+
 workspaceTabs.forEach((tabBtn) => {
   tabBtn.addEventListener("click", () => {
     const target = tabBtn.dataset.tab;
@@ -642,6 +914,9 @@ workspaceTabs.forEach((tabBtn) => {
     document.getElementById("tab-narrative").classList.toggle("is-hidden", target !== "narrative");
     if (target === "combat") {
       fitFrameToContainer(gmMapStageEl, gmMapFrameEl, gmMapRatio);
+      if (currentState) {
+        renderGmRuler(currentState.ruler || null);
+      }
     }
   });
 });
@@ -664,7 +939,6 @@ modeButtons.forEach((btn) => {
   });
 });
 
-// Controlli Punti Paura
 document.getElementById("fear-minus-btn").addEventListener("click", () => {
   sendApi("/api/fear/delta", "POST", { delta: -1 });
 });
@@ -699,15 +973,156 @@ sizeButtons.forEach((btn) => {
   });
 });
 
-// Selezione mappa di combattimento
-mapSelectEl.addEventListener("change", () => {
-  const value = mapSelectEl.value || null;
-  sendApi("/api/map", "PUT", { combat_map: value });
+/* --------------------------------------------------------------------------
+   Eventi Mappa e Strumento Misurazione Distanze (Righello)
+   -------------------------------------------------------------------------- */
+
+function setRulerToolActive(active) {
+  rulerToolActive = active;
+  rulerModeBtnEl.classList.toggle("is-active", active);
+  gmMapStageEl.classList.toggle("is-measuring", active);
+  mapHintTextEl.textContent = active
+    ? "Strumento Misura attivo: premi e trascina da un punto all'altro della mappa (ESC per pulire)."
+    : "Trascina i token sulla mappa o seleziona un token per modificarlo (dimensioni, status, posizione).";
+}
+
+rulerModeBtnEl.addEventListener("click", () => {
+  setRulerToolActive(!rulerToolActive);
 });
 
-// Clic sulla mappa per spostare rapidamente il token attualmente selezionato
+rulerClearBtnEl.addEventListener("click", () => {
+  measuringState = null;
+  renderGmRuler(null);
+  sendApi("/api/ruler", "PUT", { ruler: null });
+});
+
+rulerPublicToggleEl.addEventListener("change", () => {
+  if (currentState && currentState.ruler) {
+    sendApi("/api/ruler", "PUT", {
+      ruler: {
+        ...currentState.ruler,
+        visible_to_players: rulerPublicToggleEl.checked,
+      },
+    });
+  }
+});
+
+mapScaleWidthInputEl.addEventListener("change", () => {
+  const val = Number.parseFloat(mapScaleWidthInputEl.value);
+  if (!Number.isNaN(val) && val > 0) {
+    sendApi("/api/map/scale", "PATCH", { map_scale_width: Math.min(5000, Math.max(5, val)) });
+  }
+});
+
+mapScaleUnitSelectEl.addEventListener("change", () => {
+  sendApi("/api/map/scale", "PATCH", { map_scale_unit: mapScaleUnitSelectEl.value });
+});
+
+mapSelectEl.addEventListener("change", () => {
+  sendApi("/api/map", "PUT", { combat_map: mapSelectEl.value || null });
+});
+
+// Interazione del righello direttamente sulla cornice mappa (funziona anche partendo sopra un token)
+gmMapFrameEl.addEventListener("pointerdown", (event) => {
+  if (!rulerToolActive) {
+    return;
+  }
+  event.preventDefault();
+
+  const rect = gmMapFrameEl.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) {
+    return;
+  }
+
+  const x1 = clamp01((event.clientX - rect.left) / rect.width);
+  const y1 = clamp01((event.clientY - rect.top) / rect.height);
+
+  gmMapFrameEl.setPointerCapture(event.pointerId);
+  measuringState = {
+    x1,
+    y1,
+    x2: x1,
+    y2: y1,
+    lastSentAt: 0,
+  };
+  renderGmRuler({
+    x1,
+    y1,
+    x2: x1,
+    y2: y1,
+    visible_to_players: rulerPublicToggleEl.checked,
+  });
+});
+
+gmMapFrameEl.addEventListener("pointermove", (event) => {
+  if (!measuringState) {
+    return;
+  }
+  const rect = gmMapFrameEl.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) {
+    return;
+  }
+
+  measuringState.x2 = clamp01((event.clientX - rect.left) / rect.width);
+  measuringState.y2 = clamp01((event.clientY - rect.top) / rect.height);
+
+  const rulerObj = {
+    x1: Number(measuringState.x1.toFixed(4)),
+    y1: Number(measuringState.y1.toFixed(4)),
+    x2: Number(measuringState.x2.toFixed(4)),
+    y2: Number(measuringState.y2.toFixed(4)),
+    visible_to_players: rulerPublicToggleEl.checked,
+  };
+  renderGmRuler(rulerObj);
+
+  const now = performance.now();
+  if (now - measuringState.lastSentAt > 80) {
+    measuringState.lastSentAt = now;
+    sendApi("/api/ruler", "PUT", { ruler: rulerObj });
+  }
+});
+
+function finishMeasuring() {
+  if (!measuringState) {
+    return;
+  }
+  const finalRuler = {
+    x1: Number(measuringState.x1.toFixed(4)),
+    y1: Number(measuringState.y1.toFixed(4)),
+    x2: Number(measuringState.x2.toFixed(4)),
+    y2: Number(measuringState.y2.toFixed(4)),
+    visible_to_players: rulerPublicToggleEl.checked,
+  };
+  measuringState = null;
+
+  const movedEnough = Math.hypot(finalRuler.x2 - finalRuler.x1, finalRuler.y2 - finalRuler.y1) > 0.004;
+  if (movedEnough) {
+    renderGmRuler(finalRuler);
+    sendApi("/api/ruler", "PUT", { ruler: finalRuler });
+  } else {
+    renderGmRuler(null);
+    sendApi("/api/ruler", "PUT", { ruler: null });
+  }
+}
+
+gmMapFrameEl.addEventListener("pointerup", finishMeasuring);
+gmMapFrameEl.addEventListener("pointercancel", finishMeasuring);
+
+// Tasto ESC pulisce rapidamente la misura attiva (o esce dalla modalità righello)
+window.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") {
+    return;
+  }
+  if (currentState && currentState.ruler) {
+    sendApi("/api/ruler", "PUT", { ruler: null });
+  } else if (rulerToolActive) {
+    setRulerToolActive(false);
+  }
+});
+
+// Clic sulla mappa per spostare rapidamente il token selezionato (solo se righello non attivo)
 gmMapFrameEl.addEventListener("click", (event) => {
-  if (!selectedTokenId || draggingState) {
+  if (rulerToolActive || !selectedTokenId || draggingState) {
     return;
   }
   if (event.target.closest(".map-token")) {
@@ -725,12 +1140,135 @@ gmMapFrameEl.addEventListener("click", (event) => {
   });
 });
 
-// Cambio colore automatico predefinito quando si cambia tipo PG / Nemico
+/* --------------------------------------------------------------------------
+   Eventi Modifica Token Selezionato (dimensioni, status, nome, colore, immagine)
+   -------------------------------------------------------------------------- */
+
+editorDeselectBtnEl.addEventListener("click", () => {
+  selectedTokenId = null;
+  highlightSelectedToken();
+  renderTokenEditor();
+});
+
+editTokenNameEl.addEventListener("change", () => {
+  const token = getSelectedToken();
+  const nextName = editTokenNameEl.value.trim();
+  if (token && nextName) {
+    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { name: nextName });
+  }
+});
+
+editTokenKindEl.addEventListener("change", () => {
+  const token = getSelectedToken();
+  if (token) {
+    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", {
+      kind: editTokenKindEl.value,
+    });
+  }
+});
+
+editTokenColorEl.addEventListener("change", () => {
+  const token = getSelectedToken();
+  if (token) {
+    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", {
+      color: editTokenColorEl.value,
+    });
+  }
+});
+
+editTokenImageEl.addEventListener("change", () => {
+  const token = getSelectedToken();
+  if (!token) {
+    return;
+  }
+  const selectedImg = editTokenImageEl.value;
+  if (selectedImg) {
+    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { image: selectedImg });
+  } else {
+    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { clear_image: true });
+  }
+});
+
+// Modifica dimensione continua tramite slider
+editTokenSizeRangeEl.addEventListener("input", () => {
+  const val = Number.parseFloat(editTokenSizeRangeEl.value);
+  editTokenSizeValueEl.textContent = `${(val * 100).toFixed(1)}%`;
+  const tokenEl = gmTokenLayerEl.querySelector(`.map-token[data-token-id="${selectedTokenId}"]`);
+  if (tokenEl) {
+    tokenEl.style.width = `${val * 100}%`;
+  }
+});
+
+editTokenSizeRangeEl.addEventListener("change", () => {
+  const token = getSelectedToken();
+  const val = Number.parseFloat(editTokenSizeRangeEl.value);
+  if (token && !Number.isNaN(val)) {
+    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { size: val });
+  }
+});
+
+// Preset rapidi dimensione token
+sizePresetButtons.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const token = getSelectedToken();
+    const val = Number.parseFloat(btn.dataset.tokenSize);
+    if (token && !Number.isNaN(val)) {
+      sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { size: val });
+    }
+  });
+});
+
+// Toggle rapido status Daggerheart predefiniti
+statusPresetButtons.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const token = getSelectedToken();
+    if (!token) {
+      return;
+    }
+    const label = btn.dataset.status;
+    const current = token.statuses || [];
+    const exists = current.some((s) => s.toLowerCase() === label.toLowerCase());
+    const nextStatuses = exists
+      ? current.filter((s) => s.toLowerCase() !== label.toLowerCase())
+      : [...current, label];
+
+    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", {
+      statuses: nextStatuses,
+    });
+  });
+});
+
+// Aggiunta status personalizzato
+editCustomStatusFormEl.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const token = getSelectedToken();
+  const text = editCustomStatusInputEl.value.trim();
+  if (!token || !text) {
+    return;
+  }
+  const nextStatuses = [...(token.statuses || []), text];
+  sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", {
+    statuses: nextStatuses,
+  });
+  editCustomStatusInputEl.value = "";
+});
+
+// Rimozione di tutti gli status del token selezionato
+document.getElementById("edit-clear-statuses-btn").addEventListener("click", () => {
+  const token = getSelectedToken();
+  if (token && token.statuses && token.statuses.length > 0) {
+    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { statuses: [] });
+  }
+});
+
+/* --------------------------------------------------------------------------
+   Eventi Creazione Token, Eliminazione e Ridimensionamento finestra
+   -------------------------------------------------------------------------- */
+
 tokenKindSelectEl.addEventListener("change", () => {
   tokenColorInputEl.value = DEFAULT_KIND_COLORS[tokenKindSelectEl.value] || "#38bdf8";
 });
 
-// Creazione nuovo token
 tokenCreateFormEl.addEventListener("submit", async (event) => {
   event.preventDefault();
   const name = tokenNameInputEl.value.trim();
@@ -738,7 +1276,6 @@ tokenCreateFormEl.addEventListener("submit", async (event) => {
     return;
   }
 
-  // Piccola variazione casuale attorno al centro per evitare sovrapposizioni esatte
   const offsetX = (Math.random() - 0.5) * 0.14;
   const offsetY = (Math.random() - 0.5) * 0.14;
 
@@ -762,7 +1299,6 @@ tokenCreateFormEl.addEventListener("submit", async (event) => {
   }
 });
 
-// Rimozione di tutti i token sulla mappa
 document.getElementById("clear-tokens-btn").addEventListener("click", () => {
   if (!currentState || !currentState.tokens || currentState.tokens.length === 0) {
     return;
@@ -773,21 +1309,26 @@ document.getElementById("clear-tokens-btn").addEventListener("click", () => {
   }
 });
 
-// Ricalcola le dimensioni della cornice mappa quando l'immagine si carica o la finestra cambia
 gmMapImageEl.addEventListener("load", () => {
   if (gmMapImageEl.naturalWidth > 0 && gmMapImageEl.naturalHeight > 0) {
     gmMapRatio = gmMapImageEl.naturalWidth / gmMapImageEl.naturalHeight;
     fitFrameToContainer(gmMapStageEl, gmMapFrameEl, gmMapRatio);
-    if (currentState && currentState.mode === "combat") {
-      fitFrameToContainer(previewStageEl, previewMapFrameEl, gmMapRatio);
+    if (currentState) {
+      renderGmRuler(currentState.ruler || null);
+      if (currentState.mode === "combat") {
+        fitFrameToContainer(previewStageEl, previewMapFrameEl, gmMapRatio);
+      }
     }
   }
 });
 
 window.addEventListener("resize", () => {
   fitFrameToContainer(gmMapStageEl, gmMapFrameEl, gmMapRatio);
-  if (currentState && currentState.mode === "combat") {
-    fitFrameToContainer(previewStageEl, previewMapFrameEl, gmMapRatio);
+  if (currentState) {
+    renderGmRuler(currentState.ruler || null);
+    if (currentState.mode === "combat") {
+      fitFrameToContainer(previewStageEl, previewMapFrameEl, gmMapRatio);
+    }
   }
 });
 

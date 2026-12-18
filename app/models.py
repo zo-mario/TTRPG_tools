@@ -2,11 +2,32 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 ViewMode = Literal["fear", "narrative", "combat"]
 FearSize = Literal["sm", "md", "lg"]
 TokenKind = Literal["pg", "enemy"]
+DistanceUnit = Literal["ft", "m", "sq"]
+
+MAX_TOKEN_STATUSES = 10
+MAX_STATUS_LENGTH = 24
+
+
+def _clean_statuses(values: list[str]) -> list[str]:
+    """Pulisce, limita lunghezza e rimuove duplicati dalla lista status di un token."""
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for raw in values:
+        text = raw.strip()[:MAX_STATUS_LENGTH]
+        if not text:
+            continue
+        key = text.casefold()
+        if key not in seen:
+            seen.add(key)
+            cleaned.append(text)
+        if len(cleaned) >= MAX_TOKEN_STATUSES:
+            break
+    return cleaned
 
 
 class FearSettings(BaseModel):
@@ -37,8 +58,24 @@ class Token(BaseModel):
     image: str | None = None
     x: float = Field(default=0.5, ge=0.0, le=1.0)
     y: float = Field(default=0.5, ge=0.0, le=1.0)
-    size: float = Field(default=0.065, ge=0.025, le=0.18)
+    size: float = Field(default=0.065, ge=0.025, le=0.22)
     visible: bool = True
+    statuses: list[str] = Field(default_factory=list)
+
+    @field_validator("statuses")
+    @classmethod
+    def validate_statuses(cls, value: list[str]) -> list[str]:
+        return _clean_statuses(value)
+
+
+class MapRuler(BaseModel):
+    """Linea di misurazione distanza in coordinate normalizzate (0.0 - 1.0)."""
+
+    x1: float = Field(ge=0.0, le=1.0)
+    y1: float = Field(ge=0.0, le=1.0)
+    x2: float = Field(ge=0.0, le=1.0)
+    y2: float = Field(ge=0.0, le=1.0)
+    visible_to_players: bool = True
 
 
 class SessionState(BaseModel):
@@ -48,6 +85,14 @@ class SessionState(BaseModel):
     fear: FearSettings = Field(default_factory=FearSettings)
     background: str | None = None
     combat_map: str | None = None
+    map_scale_width: float = Field(
+        default=120.0,
+        gt=0.0,
+        le=5000.0,
+        description="Larghezza reale stimata della mappa nell'unità selezionata",
+    )
+    map_scale_unit: DistanceUnit = "ft"
+    ruler: MapRuler | None = None
     tokens: list[Token] = Field(default_factory=list)
 
     def to_gm_payload(self) -> dict:
@@ -55,10 +100,17 @@ class SessionState(BaseModel):
         return self.model_dump()
 
     def to_display_payload(self) -> dict:
-        """Restituisce lo stato filtrato per i giocatori (solo token visibili)."""
+        """Restituisce lo stato filtrato per i giocatori (solo token e righello visibili)."""
         data = self.model_dump()
         data["tokens"] = [token for token in data["tokens"] if token["visible"]]
+        if self.ruler is not None and not self.ruler.visible_to_players:
+            data["ruler"] = None
         return data
+
+    def to_storage_json(self) -> str:
+        """Serializza lo stato persistente su disco (esclude il righello temporaneo)."""
+        persisted = self.model_copy(update={"ruler": None})
+        return persisted.model_dump_json(indent=2)
 
 
 # --- Modelli di input per le API REST della Console Master ---
@@ -97,6 +149,19 @@ class MapUpdateRequest(BaseModel):
     combat_map: str | None = None
 
 
+class MapScaleUpdateRequest(BaseModel):
+    """Aggiornamento scala della mappa per la misurazione delle distanze."""
+
+    map_scale_width: float | None = Field(default=None, gt=0.0, le=5000.0)
+    map_scale_unit: DistanceUnit | None = None
+
+
+class RulerUpdateRequest(BaseModel):
+    """Imposta o cancella (ruler=None) la misurazione attiva sulla mappa."""
+
+    ruler: MapRuler | None = None
+
+
 class TokenCreateRequest(BaseModel):
     """Dati per aggiungere un nuovo token sulla mappa."""
 
@@ -106,12 +171,18 @@ class TokenCreateRequest(BaseModel):
     image: str | None = None
     x: float = Field(default=0.5, ge=0.0, le=1.0)
     y: float = Field(default=0.5, ge=0.0, le=1.0)
-    size: float = Field(default=0.065, ge=0.025, le=0.18)
+    size: float = Field(default=0.065, ge=0.025, le=0.22)
     visible: bool = True
+    statuses: list[str] = Field(default_factory=list)
+
+    @field_validator("statuses")
+    @classmethod
+    def validate_statuses(cls, value: list[str]) -> list[str]:
+        return _clean_statuses(value)
 
 
 class TokenUpdateRequest(BaseModel):
-    """Aggiornamento parziale di un token (posizione, visibilità, aspetto)."""
+    """Aggiornamento parziale di un token (posizione, dimensione, status, visibilità)."""
 
     name: str | None = Field(default=None, min_length=1, max_length=40)
     kind: TokenKind | None = None
@@ -120,5 +191,13 @@ class TokenUpdateRequest(BaseModel):
     clear_image: bool = False
     x: float | None = Field(default=None, ge=0.0, le=1.0)
     y: float | None = Field(default=None, ge=0.0, le=1.0)
-    size: float | None = Field(default=None, ge=0.025, le=0.18)
+    size: float | None = Field(default=None, ge=0.025, le=0.22)
     visible: bool | None = None
+    statuses: list[str] | None = None
+
+    @field_validator("statuses")
+    @classmethod
+    def validate_statuses(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        return _clean_statuses(value)

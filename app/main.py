@@ -12,8 +12,10 @@ from app.models import (
     BackgroundUpdateRequest,
     FearDeltaRequest,
     FearUpdateRequest,
+    MapScaleUpdateRequest,
     MapUpdateRequest,
     ModeUpdateRequest,
+    RulerUpdateRequest,
     TokenCreateRequest,
     TokenUpdateRequest,
 )
@@ -175,6 +177,20 @@ def create_app(
             )
 
         store.set_combat_map(payload.combat_map)
+        await ws_manager.broadcast_state(store.state)
+        return {"state": store.state.to_gm_payload()}
+
+    @application.patch("/api/map/scale")
+    async def update_map_scale(payload: MapScaleUpdateRequest) -> dict:
+        """Imposta larghezza stimata e unità di misura della mappa per il righello."""
+        store.update_map_scale(payload)
+        await ws_manager.broadcast_state(store.state)
+        return {"state": store.state.to_gm_payload()}
+
+    @application.put("/api/ruler")
+    async def update_ruler(payload: RulerUpdateRequest) -> dict:
+        """Imposta o rimuove la misurazione di distanza attiva sulla mappa."""
+        store.set_ruler(payload.ruler)
         await ws_manager.broadcast_state(store.state)
         return {"state": store.state.to_gm_payload()}
 

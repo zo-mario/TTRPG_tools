@@ -18,9 +18,14 @@
       <button type="button" id="refresh-assets-btn" class="btn btn-secondary btn-sm">
         &#8635; Aggiorna file
       </button>
-      <a class="btn btn-secondary btn-sm" href="/display" target="_blank" rel="noopener">
-        Apri Schermo Giocatori &#8599;
-      </a>
+      <button
+        type="button"
+        id="open-display-btn"
+        class="btn btn-primary btn-sm"
+        title="Apre lo Schermo Giocatori in una finestra dedicata da spostare sul secondo monitor"
+      >
+        Apri Finestra Giocatori &#8599;
+      </button>
     </div>
   </header>
 
@@ -96,10 +101,13 @@
         <div id="gm-preview" class="preview-stage" data-mode="fear">
           <img id="preview-bg-image" class="scene-image is-hidden" alt="" />
 
-          <!-- Mini mappa con soli token visibili ai giocatori -->
+          <!-- Mini mappa con soli token e righello visibili ai giocatori -->
           <div id="preview-map-frame" class="map-frame is-hidden">
             <img id="preview-map-image" class="map-image is-hidden" alt="" />
             <div id="preview-token-layer" class="token-layer"></div>
+            <div id="preview-ruler-layer" class="ruler-layer is-hidden">
+              <svg id="preview-ruler-svg" class="ruler-svg"></svg>
+            </div>
           </div>
 
           <div id="preview-scene-note" class="preview-scene-note"></div>
@@ -125,13 +133,13 @@
         </button>
       </div>
 
-      <!-- TAB 1: Modalità Combattimento (Mappa + Token) -->
+      <!-- TAB 1: Modalità Combattimento (Mappa + Righello + Token) -->
       <article id="tab-combat" class="panel">
         <div class="panel-header-row">
           <div>
             <h2 class="panel-title">Mappa Combattimento e Token</h2>
-            <p class="panel-subtitle">
-              Trascina i token sulla mappa (oppure seleziona un token e clicca per spostarlo). I token <strong>nascosti</strong> sono visibili solo qui.
+            <p id="map-hint-text" class="panel-subtitle">
+              Trascina i token sulla mappa o seleziona un token per modificarlo (dimensioni, status, posizione).
             </p>
           </div>
           <button type="button" id="show-combat-btn" class="btn btn-secondary btn-sm">
@@ -139,12 +147,45 @@
           </button>
         </div>
 
-        <!-- Selezione mappa da assets/maps/ -->
+        <!-- Barra strumenti Mappa + Misurazione Distanze -->
         <div class="map-toolbar">
-          <label for="map-select" class="field-label">Mappa attiva (<code>assets/maps/</code>)</label>
-          <select id="map-select" class="input map-select">
-            <option value="">Area neutra scura (nessuna mappa)</option>
-          </select>
+          <div class="map-toolbar-group">
+            <label for="map-select" class="field-label">Mappa</label>
+            <select id="map-select" class="input map-select">
+              <option value="">Area neutra scura (nessuna mappa)</option>
+            </select>
+          </div>
+
+          <div class="map-toolbar-group">
+            <button type="button" id="ruler-mode-btn" class="btn btn-secondary btn-sm">
+              &#128207; Misura distanza
+            </button>
+            <button type="button" id="ruler-clear-btn" class="btn btn-ghost btn-sm is-hidden">
+              Pulisci misura
+            </button>
+            <label class="toggle-row toggle-compact" title="Mostra la linea di misurazione anche sullo schermo giocatori">
+              <input id="ruler-public-toggle" type="checkbox" checked />
+              <span>Mostra misura ai giocatori</span>
+            </label>
+          </div>
+
+          <div class="map-toolbar-group map-scale-group" title="Larghezza reale stimata della mappa per calcolare distanze e fasce Daggerheart">
+            <label for="map-scale-width" class="field-label">Larghezza mappa</label>
+            <input
+              id="map-scale-width"
+              type="number"
+              min="5"
+              max="5000"
+              step="5"
+              value="120"
+              class="input input-compact"
+            />
+            <select id="map-scale-unit" class="input input-unit" aria-label="Unità di misura">
+              <option value="ft">ft</option>
+              <option value="m">m</option>
+              <option value="sq">quad.</option>
+            </select>
+          </div>
         </div>
 
         <!-- Area interattiva della mappa con coordinate normalizzate (0.0 - 1.0) -->
@@ -152,14 +193,124 @@
           <div id="gm-map-frame" class="map-frame map-frame-neutral">
             <img id="gm-map-image" class="map-image is-hidden" alt="Mappa combattimento" draggable="false" />
             <div id="gm-token-layer" class="token-layer"></div>
+            <!-- Overlay del righello di misurazione -->
+            <div id="gm-ruler-layer" class="ruler-layer is-hidden">
+              <svg id="gm-ruler-svg" class="ruler-svg"></svg>
+              <div id="gm-ruler-label" class="ruler-label"></div>
+            </div>
           </div>
         </div>
 
-        <!-- Controlli Token: aggiunta + elenco -->
+        <!-- Pannello Modifica Token Selezionato (dimensioni, status e dettagli) -->
+        <section id="token-editor-panel" class="subpanel token-editor-panel">
+          <div class="panel-header-row">
+            <h3 class="subpanel-title">Modifica Token selezionato</h3>
+            <button type="button" id="editor-deselect-btn" class="btn btn-ghost btn-sm is-hidden">
+              Chiudi selezione
+            </button>
+          </div>
+
+          <p id="token-editor-empty" class="empty-hint">
+            Clicca un token sulla mappa o nell'elenco qui sotto per modificarne <strong>dimensione</strong>, <strong>status</strong>, colore o immagine.
+          </p>
+
+          <div id="token-editor-body" class="token-editor-body is-hidden">
+            <div class="editor-grid">
+              <label class="field-group">
+                <span class="field-label">Nome</span>
+                <input id="edit-token-name" type="text" class="input" maxlength="40" />
+              </label>
+
+              <label class="field-group">
+                <span class="field-label">Tipo</span>
+                <select id="edit-token-kind" class="input">
+                  <option value="pg">PG (Giocatore)</option>
+                  <option value="enemy">Nemico / PNG</option>
+                </select>
+              </label>
+
+              <label class="field-group">
+                <span class="field-label">Colore</span>
+                <input id="edit-token-color" type="color" class="input color-input" value="#38bdf8" />
+              </label>
+
+              <label class="field-group">
+                <span class="field-label">Immagine</span>
+                <select id="edit-token-image" class="input">
+                  <option value="">Solo colore e nome</option>
+                </select>
+              </label>
+            </div>
+
+            <!-- Controllo dimensione rapido + fine -->
+            <div class="editor-section">
+              <div class="panel-header-row">
+                <span class="field-label">
+                  Dimensione token: <strong id="edit-token-size-value">6.5%</strong>
+                </span>
+                <div class="preset-row">
+                  <button type="button" class="btn btn-sm size-preset-btn" data-token-size="0.045">Piccolo</button>
+                  <button type="button" class="btn btn-sm size-preset-btn" data-token-size="0.065">Normale</button>
+                  <button type="button" class="btn btn-sm size-preset-btn" data-token-size="0.095">Grande</button>
+                  <button type="button" class="btn btn-sm size-preset-btn" data-token-size="0.13">Enorme</button>
+                  <button type="button" class="btn btn-sm size-preset-btn" data-token-size="0.175">Colossale</button>
+                </div>
+              </div>
+              <input
+                id="edit-token-size-range"
+                type="range"
+                min="0.025"
+                max="0.22"
+                step="0.005"
+                value="0.065"
+                class="range-input"
+              />
+            </div>
+
+            <!-- Gestione Status del token (preset Daggerheart + personalizzati) -->
+            <div class="editor-section">
+              <div class="panel-header-row">
+                <span class="field-label">Status attivi (visibili sul token)</span>
+                <button type="button" id="edit-clear-statuses-btn" class="btn btn-ghost btn-sm">
+                  Rimuovi status
+                </button>
+              </div>
+
+              <div id="edit-active-statuses" class="status-chips-row">
+                <!-- Popolato da gm.js -->
+              </div>
+
+              <div id="edit-preset-statuses" class="status-presets-row">
+                <button type="button" class="btn btn-sm status-preset-btn" data-status="Vulnerabile">Vulnerabile</button>
+                <button type="button" class="btn btn-sm status-preset-btn" data-status="Trattenuto">Trattenuto</button>
+                <button type="button" class="btn btn-sm status-preset-btn" data-status="Nascosto">Nascosto</button>
+                <button type="button" class="btn btn-sm status-preset-btn" data-status="Stordito">Stordito</button>
+                <button type="button" class="btn btn-sm status-preset-btn" data-status="Avvelenato">Avvelenato</button>
+                <button type="button" class="btn btn-sm status-preset-btn" data-status="A terra">A terra</button>
+                <button type="button" class="btn btn-sm status-preset-btn" data-status="In fiamme">In fiamme</button>
+                <button type="button" class="btn btn-sm status-preset-btn" data-status="Benedetto">Benedetto</button>
+              </div>
+
+              <form id="edit-custom-status-form" class="inline-form">
+                <label for="edit-custom-status-input" class="sr-only">Status personalizzato</label>
+                <input
+                  id="edit-custom-status-input"
+                  type="text"
+                  maxlength="24"
+                  class="input"
+                  placeholder="Aggiungi status personalizzato (es. Marchiato, Concentrazione)..."
+                />
+                <button type="submit" class="btn btn-secondary btn-sm">+ Aggiungi status</button>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- Controlli Token: aggiunta nuovo token + elenco -->
         <div class="combat-bottom-grid">
           <!-- Form aggiunta token -->
           <form id="token-create-form" class="subpanel">
-            <h3 class="subpanel-title">Aggiungi Token</h3>
+            <h3 class="subpanel-title">Aggiungi Nuovo Token</h3>
 
             <div class="form-row-2">
               <label class="field-group">
@@ -189,6 +340,7 @@
                   <option value="0.065" selected>Normale</option>
                   <option value="0.095">Grande</option>
                   <option value="0.13">Enorme</option>
+                  <option value="0.175">Colossale</option>
                 </select>
               </label>
 

@@ -898,4 +898,231 @@ body {
   border-color: rgba(239, 68, 68, 0.4);
 }
 
+/* --------------------------------------------------------------------------
+   Barra mappa, righello distanze, status sui token ed editor token
+   -------------------------------------------------------------------------- */
+
+.map-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
+.map-toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.toggle-compact {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.input-compact {
+  width: 78px;
+  padding: 0.35rem 0.5rem;
+  font-size: 0.85rem;
+}
+
+.input-unit {
+  width: 78px;
+  padding: 0.35rem 0.45rem;
+  font-size: 0.85rem;
+}
+
+/* Cursore mirino quando lo strumento Misura distanza è attivo */
+.gm-map-stage.is-measuring,
+.gm-map-stage.is-measuring .map-token {
+  cursor: crosshair;
+}
+
+/* Layer del righello di misurazione */
+.ruler-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+}
+
+.ruler-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.ruler-label {
+  position: absolute;
+  transform: translate(-50%, -135%);
+  padding: 0.25rem 0.6rem;
+  border-radius: 6px;
+  background: rgba(8, 10, 16, 0.92);
+  border: 1px solid #facc15;
+  color: #fef08a;
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+}
+
+/* Etichetta nome + status sotto al token */
+.token-meta-stack {
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;
+}
+
+.token-meta-stack .token-name-tag {
+  position: static;
+  transform: none;
+}
+
+.token-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
+  max-width: 150px;
+}
+
+.token-status-badge {
+  padding: 0.05rem 0.32rem;
+  border-radius: 4px;
+  background: rgba(180, 83, 9, 0.92);
+  border: 1px solid rgba(251, 191, 36, 0.75);
+  color: #fffbeb;
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.preview-stage .token-meta-stack {
+  display: none;
+}
+
+/* Pannello modifica token selezionato */
+.token-editor-panel {
+  border-color: #364159;
+}
+
+.token-editor-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.editor-grid {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 64px 1.2fr;
+  gap: 0.55rem;
+}
+
+@media (max-width: 960px) {
+  .editor-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.editor-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--border);
+}
+
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.range-input {
+  width: 100%;
+  accent-color: var(--accent-primary);
+  cursor: pointer;
+}
+
+.status-chips-row,
+.status-presets-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.2);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.status-chip-remove {
+  border: none;
+  background: transparent;
+  color: #fde68a;
+  font-size: 0.9rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 0.1rem;
+}
+
+.status-chip-remove:hover {
+  color: #ffffff;
+}
+
+.status-preset-btn.is-active {
+  background: rgba(245, 158, 11, 0.28);
+  border-color: #f59e0b;
+  color: #fef3c7;
+}
+
+/* Status sintetici nell'elenco token GM */
+.token-row-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 0.15rem;
+}
+
+.token-row-top {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.token-row-statuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.token-row-status-pill {
+  font-size: 0.66rem;
+  padding: 0.04rem 0.32rem;
+  border-radius: 4px;
+  background: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+
 

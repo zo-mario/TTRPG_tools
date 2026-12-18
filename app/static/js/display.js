@@ -11,12 +11,17 @@ const mapFrameEl = document.getElementById("display-map-frame");
 const mapImageEl = document.getElementById("display-map-image");
 const tokenLayerEl = document.getElementById("display-token-layer");
 
+const rulerLayerEl = document.getElementById("display-ruler-layer");
+const rulerSvgEl = document.getElementById("display-ruler-svg");
+const rulerLabelEl = document.getElementById("display-ruler-label");
+
 const fearWidgetEl = document.getElementById("display-fear-widget");
 const fearNumberEl = document.getElementById("display-fear-number");
 const fearPipsEl = document.getElementById("display-fear-pips");
 
 const MAX_VISIBLE_PIPS = 12;
 const DEFAULT_MAP_RATIO = 16 / 9;
+const SVG_NS = "http://www.w3.org/2000/svg";
 
 let currentMapRatio = DEFAULT_MAP_RATIO;
 let lastState = null;
@@ -24,7 +29,7 @@ let lastState = null;
 /**
  * Calcola il rettangolo esatto della mappa all'interno dello schermo giocatori
  * mantenendo le proporzioni. Così le coordinate normalizzate (0.0 - 1.0) dei
- * token restano perfettamente allineate su qualunque risoluzione.
+ * token e del righello restano perfettamente allineate su qualunque risoluzione.
  */
 function fitMapFrame() {
   const stageW = combatLayerEl.clientWidth;
@@ -56,6 +61,122 @@ function getInitials(name) {
     return parts[0].slice(0, 2).toUpperCase();
   }
   return (parts[0][0] + parts[1][0]).toUpperCase();
+}
+
+/**
+ * Calcola la distanza reale usando le proporzioni effettive della mappa e
+ * aggiunge la fascia di portata standard di Daggerheart.
+ */
+function formatRulerDistance(ruler, scaleWidth, scaleUnit, mapRatio) {
+  const dx = (ruler.x2 - ruler.x1) * scaleWidth;
+  const dy = ((ruler.y2 - ruler.y1) / mapRatio) * scaleWidth;
+  const dist = Math.hypot(dx, dy);
+
+  let feet = dist;
+  let formatted = "";
+  if (scaleUnit === "ft") {
+    feet = dist;
+    formatted = `${Math.round(dist)} ft`;
+  } else if (scaleUnit === "m") {
+    feet = dist * 3.28084;
+    formatted = `${dist < 10 ? dist.toFixed(1) : Math.round(dist)} m`;
+  } else {
+    feet = dist * 5;
+    const sqVal = dist < 10 ? dist.toFixed(1) : Math.round(dist);
+    formatted = `${sqVal} quad. (${Math.round(feet)} ft)`;
+  }
+
+  let band = "Fuori portata";
+  if (feet <= 5) {
+    band = "Mischia (Melee)";
+  } else if (feet <= 15) {
+    band = "Molto Vicino";
+  } else if (feet <= 30) {
+    band = "Vicino (Close)";
+  } else if (feet <= 60) {
+    band = "Lontano (Far)";
+  } else if (feet <= 120) {
+    band = "Molto Lontano";
+  }
+
+  return `${formatted} · ${band}`;
+}
+
+/**
+ * Disegna la linea di misurazione condivisa dal Master (se presente).
+ */
+function renderRuler(state) {
+  const ruler = state.ruler;
+  if (!ruler) {
+    rulerLayerEl.classList.add("is-hidden");
+    rulerSvgEl.innerHTML = "";
+    return;
+  }
+
+  const width = mapFrameEl.clientWidth;
+  const height = mapFrameEl.clientHeight;
+  if (width <= 0 || height <= 0) {
+    return;
+  }
+
+  rulerLayerEl.classList.remove("is-hidden");
+  rulerSvgEl.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  rulerSvgEl.innerHTML = "";
+
+  const x1 = ruler.x1 * width;
+  const y1 = ruler.y1 * height;
+  const x2 = ruler.x2 * width;
+  const y2 = ruler.y2 * height;
+
+  // Ombra scura sotto la linea per restare leggibile su mappe chiare e scure
+  const shadowLine = document.createElementNS(SVG_NS, "line");
+  shadowLine.setAttribute("x1", String(x1));
+  shadowLine.setAttribute("y1", String(y1));
+  shadowLine.setAttribute("x2", String(x2));
+  shadowLine.setAttribute("y2", String(y2));
+  shadowLine.setAttribute("stroke", "rgba(0, 0, 0, 0.85)");
+  shadowLine.setAttribute("stroke-width", "6");
+  shadowLine.setAttribute("stroke-linecap", "round");
+
+  const mainLine = document.createElementNS(SVG_NS, "line");
+  mainLine.setAttribute("x1", String(x1));
+  mainLine.setAttribute("y1", String(y1));
+  mainLine.setAttribute("x2", String(x2));
+  mainLine.setAttribute("y2", String(y2));
+  mainLine.setAttribute("stroke", "#facc15");
+  mainLine.setAttribute("stroke-width", "3");
+  mainLine.setAttribute("stroke-dasharray", "8 6");
+  mainLine.setAttribute("stroke-linecap", "round");
+
+  const startDot = document.createElementNS(SVG_NS, "circle");
+  startDot.setAttribute("cx", String(x1));
+  startDot.setAttribute("cy", String(y1));
+  startDot.setAttribute("r", "5");
+  startDot.setAttribute("fill", "#facc15");
+  startDot.setAttribute("stroke", "#090b10");
+  startDot.setAttribute("stroke-width", "2");
+
+  const endDot = document.createElementNS(SVG_NS, "circle");
+  endDot.setAttribute("cx", String(x2));
+  endDot.setAttribute("cy", String(y2));
+  endDot.setAttribute("r", "5");
+  endDot.setAttribute("fill", "#facc15");
+  endDot.setAttribute("stroke", "#090b10");
+  endDot.setAttribute("stroke-width", "2");
+
+  rulerSvgEl.append(shadowLine, mainLine, startDot, endDot);
+
+  // Posiziona l'etichetta al punto medio, evitando che esca dai bordi
+  const midX = Math.max(12, Math.min(88, ((ruler.x1 + ruler.x2) / 2) * 100));
+  const midY = Math.max(10, Math.min(92, ((ruler.y1 + ruler.y2) / 2) * 100));
+  rulerLabelEl.style.left = `${midX}%`;
+  rulerLabelEl.style.top = `${midY}%`;
+  rulerLabelEl.textContent = formatRulerDistance(
+    ruler,
+    state.map_scale_width || 120,
+    state.map_scale_unit || "ft",
+    currentMapRatio,
+  );
 }
 
 /**
@@ -104,7 +225,7 @@ function renderNarrativeScene(state) {
 }
 
 /**
- * Disegna i soli token visibili (già filtrati dal backend Python) sopra la mappa.
+ * Disegna i soli token visibili (già filtrati dal backend Python) con eventuali status.
  */
 function renderTokens(tokens) {
   tokenLayerEl.innerHTML = "";
@@ -132,18 +253,34 @@ function renderTokens(tokens) {
       disc.appendChild(initials);
     }
 
+    const metaStack = document.createElement("div");
+    metaStack.className = "token-meta-stack";
+
     const label = document.createElement("span");
     label.className = "token-name-tag";
     label.textContent = token.name;
+    metaStack.appendChild(label);
+
+    if (token.statuses && token.statuses.length > 0) {
+      const statusRow = document.createElement("div");
+      statusRow.className = "token-status-row";
+      token.statuses.forEach((statusText) => {
+        const badge = document.createElement("span");
+        badge.className = "token-status-badge";
+        badge.textContent = statusText;
+        statusRow.appendChild(badge);
+      });
+      metaStack.appendChild(statusRow);
+    }
 
     el.appendChild(disc);
-    el.appendChild(label);
+    el.appendChild(metaStack);
     tokenLayerEl.appendChild(el);
   });
 }
 
 /**
- * Aggiorna la mappa di combattimento e i token visibili ai giocatori.
+ * Aggiorna la mappa di combattimento, i token visibili e il righello opzionale.
  */
 function renderCombatScene(state) {
   const isCombat = state.mode === "combat";
@@ -170,6 +307,7 @@ function renderCombatScene(state) {
 
   fitMapFrame();
   renderTokens(state.tokens || []);
+  renderRuler(state);
 }
 
 /**
@@ -191,11 +329,14 @@ function renderState(state) {
   renderFearPips(fearPipsEl, fear.count, fear.show_pips);
 }
 
-// Quando l'immagine della mappa termina il caricamento, adatta subito il riquadro
+// Quando l'immagine della mappa termina il caricamento, adatta subito cornice e righello
 mapImageEl.addEventListener("load", () => {
   if (mapImageEl.naturalWidth > 0 && mapImageEl.naturalHeight > 0) {
     currentMapRatio = mapImageEl.naturalWidth / mapImageEl.naturalHeight;
     fitMapFrame();
+    if (lastState && lastState.mode === "combat") {
+      renderRuler(lastState);
+    }
   }
 });
 
@@ -203,6 +344,7 @@ mapImageEl.addEventListener("load", () => {
 window.addEventListener("resize", () => {
   if (lastState && lastState.mode === "combat") {
     fitMapFrame();
+    renderRuler(lastState);
   }
 });
 

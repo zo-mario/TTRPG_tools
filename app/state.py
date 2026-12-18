@@ -10,6 +10,8 @@ from pydantic import ValidationError
 from app.assets import AssetManager
 from app.models import (
     FearUpdateRequest,
+    MapRuler,
+    MapScaleUpdateRequest,
     SessionState,
     Token,
     TokenCreateRequest,
@@ -72,7 +74,7 @@ class StateStore:
         self._storage_path.parent.mkdir(parents=True, exist_ok=True)
         temp_path = self._storage_path.with_suffix(self._storage_path.suffix + ".tmp")
         temp_path.write_text(
-            self._state.model_dump_json(indent=2),
+            self._state.to_storage_json(),
             encoding="utf-8",
         )
         os.replace(temp_path, self._storage_path)
@@ -115,6 +117,29 @@ class StateStore:
         self.save()
         return self._state
 
+    def update_map_scale(self, payload: MapScaleUpdateRequest) -> SessionState:
+        """Aggiorna la scala della mappa usata per misurare le distanze."""
+        if payload.map_scale_width is not None:
+            self._state.map_scale_width = round(payload.map_scale_width, 2)
+        if payload.map_scale_unit is not None:
+            self._state.map_scale_unit = payload.map_scale_unit
+        self.save()
+        return self._state
+
+    def set_ruler(self, ruler: MapRuler | None) -> SessionState:
+        """Imposta o rimuove la linea di misurazione temporanea (non salvata su disco)."""
+        if ruler is not None:
+            self._state.ruler = MapRuler(
+                x1=round(ruler.x1, 4),
+                y1=round(ruler.y1, 4),
+                x2=round(ruler.x2, 4),
+                y2=round(ruler.y2, 4),
+                visible_to_players=ruler.visible_to_players,
+            )
+        else:
+            self._state.ruler = None
+        return self._state
+
     def add_token(self, payload: TokenCreateRequest) -> Token:
         """Crea e aggiunge un nuovo token con coordinate normalizzate."""
         color = payload.color or DEFAULT_TOKEN_COLORS[payload.kind]
@@ -128,6 +153,7 @@ class StateStore:
             y=round(payload.y, 4),
             size=round(payload.size, 4),
             visible=payload.visible,
+            statuses=payload.statuses,
         )
         self._state.tokens.append(token)
         self.save()
@@ -157,6 +183,8 @@ class StateStore:
             token.size = round(payload.size, 4)
         if payload.visible is not None:
             token.visible = payload.visible
+        if payload.statuses is not None:
+            token.statuses = payload.statuses
 
         self.save()
         return token
@@ -188,7 +216,9 @@ class StateStore:
 
         try:
             raw = self._storage_path.read_text(encoding="utf-8")
-            return SessionState.model_validate_json(raw)
+            state = SessionState.model_validate_json(raw)
+            state.ruler = None
+            return state
         except (OSError, ValidationError, ValueError) as exc:
             logger.warning(
                 "Impossibile caricare %s (%s). Ripristino stato iniziale.",

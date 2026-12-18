@@ -14,11 +14,15 @@
       <img id="display-bg-image" class="scene-image is-hidden" alt="" />
     </div>
 
-    <!-- Area centrale per mappa combattimento e token visibili -->
+    <!-- Area centrale per mappa combattimento, token visibili e righello opzionale -->
     <div id="display-combat-layer" class="display-scene-layer is-hidden">
       <div id="display-map-frame" class="map-frame map-frame-neutral">
         <img id="display-map-image" class="map-image is-hidden" alt="" />
         <div id="display-token-layer" class="token-layer"></div>
+        <div id="display-ruler-layer" class="ruler-layer is-hidden">
+          <svg id="display-ruler-svg" class="ruler-svg"></svg>
+          <div id="display-ruler-label" class="ruler-label"></div>
+        </div>
       </div>
     </div>
 
