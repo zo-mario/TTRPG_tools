@@ -1,7 +1,8 @@
 /* ==========================================================================
    Schermo Giocatori (/display)
    Riceve aggiornamenti completi e delta leggeri (token_move / ruler_move)
-   via WebSocket, aggiornando il DOM in modo incrementale senza ricrearlo.
+   via WebSocket, posizionando i token su GPU (translate3d) e sincronizzando
+   gli aggiornamenti con requestAnimationFrame.
    ========================================================================== */
 
 const stageEl = document.getElementById("display-stage");
@@ -27,19 +28,21 @@ const FEET_PER_METER = 3.28084;
 const FEET_PER_SQUARE = 5.0;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-// Cache DOM e firme per evitare ricostruzioni e reflow inutili
-const tokenNodes = new Map(); // tokenId -> { el, contentSignature }
+// Cache DOM, dimensioni cornice e coda rAF per aggiornamenti fluidi a 60 FPS
+const tokenNodes = new Map(); // tokenId -> { el, contentSignature, x, y }
+const pendingTokenMoves = new Map(); // tokenId -> { x, y }
+let pendingRulerUpdate = null; // null | { ruler }
+let rafScheduled = false;
+
 let currentMapRatio = DEFAULT_MAP_RATIO;
+let frameWidth = 0;
+let frameHeight = 0;
 let lastState = null;
 let lastFearSignature = "";
 let lastRulerSignature = "";
 let lastCombatLayoutKey = "";
 let isShuttingDown = false;
 
-/**
- * Converte la larghezza reale della mappa in piedi e calcola la larghezza
- * percentuale esatta di un token in base al suo diametro fisico reale.
- */
 function getMapWidthFt(state) {
   const raw = state && state.map_scale_width > 0 ? state.map_scale_width : 120;
   const unit = state && state.map_scale_unit ? state.map_scale_unit : "ft";
@@ -59,8 +62,17 @@ function getTokenWidthPercent(diameterFt, state) {
 }
 
 /**
+ * Posiziona un token tramite transform GPU (translate3d) evitando layout reflow.
+ */
+function positionTokenGpu(el, x, y) {
+  const pxX = (x * frameWidth).toFixed(2);
+  const pxY = (y * frameHeight).toFixed(2);
+  el.style.transform = `translate3d(${pxX}px, ${pxY}px, 0) translate(-50%, -50%)`;
+}
+
+/**
  * Calcola il rettangolo esatto della mappa all'interno dello schermo giocatori
- * mantenendo le proporzioni. Chiamato solo al cambio mappa/modalità o resize.
+ * e riposiziona istantaneamente i token esistenti senza transizioni elastiche.
  */
 function fitMapFrame() {
   const stageW = combatLayerEl.clientWidth;
@@ -76,8 +88,19 @@ function fitMapFrame() {
     width = height * currentMapRatio;
   }
 
-  mapFrameEl.style.width = `${Math.floor(width)}px`;
-  mapFrameEl.style.height = `${Math.floor(height)}px`;
+  frameWidth = Math.floor(width);
+  frameHeight = Math.floor(height);
+  mapFrameEl.style.width = `${frameWidth}px`;
+  mapFrameEl.style.height = `${frameHeight}px`;
+
+  // Disattiva temporaneamente la transizione così un resize non fa "scivolare" i token
+  tokenLayerEl.classList.add("no-transition");
+  for (const entry of tokenNodes.values()) {
+    positionTokenGpu(entry.el, entry.x, entry.y);
+  }
+  window.requestAnimationFrame(() => {
+    tokenLayerEl.classList.remove("no-transition");
+  });
 }
 
 function getInitials(name) {
@@ -126,9 +149,6 @@ function formatRulerDistance(ruler, scaleWidth, scaleUnit, mapRatio) {
   return `${formatted} · ${band}`;
 }
 
-/**
- * Disegna il righello condiviso solo se posizione, scala o dimensioni sono cambiate.
- */
 function renderRuler(state, force = false) {
   const ruler = state && state.mode === "combat" ? state.ruler : null;
   if (!ruler) {
@@ -140,8 +160,8 @@ function renderRuler(state, force = false) {
     return;
   }
 
-  const width = mapFrameEl.clientWidth;
-  const height = mapFrameEl.clientHeight;
+  const width = frameWidth || mapFrameEl.clientWidth;
+  const height = frameHeight || mapFrameEl.clientHeight;
   if (width <= 0 || height <= 0) {
     return;
   }
@@ -210,9 +230,6 @@ function renderRuler(state, force = false) {
   );
 }
 
-/**
- * Aggiorna Punti Paura e segnalini solo quando i valori cambiano realmente.
- */
 function renderFear(fear) {
   const sig = `${fear.count}|${fear.visible}|${fear.size}|${fear.show_pips}`;
   if (sig === lastFearSignature) {
@@ -265,18 +282,14 @@ function renderNarrativeScene(state) {
   bgImageEl.classList.remove("is-hidden");
 }
 
-/**
- * Costruisce il nodo DOM di un singolo token (chiamato solo alla creazione
- * o quando cambiano nome, aspetto, icona, immagine o status).
- */
 function buildTokenNode(token, state) {
   const el = document.createElement("div");
   el.className = `map-token kind-${token.kind}`;
   el.dataset.tokenId = token.id;
-  el.style.left = `${token.x * 100}%`;
-  el.style.top = `${token.y * 100}%`;
   el.style.width = `${getTokenWidthPercent(token.diameter_ft, state)}%`;
   el.style.setProperty("--token-color", token.color);
+  // Imposta subito il transform prima dell'inserimento nel DOM (niente scivolamento da 0,0)
+  positionTokenGpu(el, token.x, token.y);
 
   const disc = document.createElement("div");
   disc.className = "token-disc";
@@ -335,15 +348,10 @@ function getTokenContentSignature(token) {
   ]);
 }
 
-/**
- * Riconciliazione incrementale dei token: riutilizza i nodi DOM esistenti
- * senza mai distruggere immagini/SVG già montati per gli altri token.
- */
 function reconcileTokens(state) {
   const tokens = state.tokens || [];
   const nextIds = new Set(tokens.map((t) => t.id));
 
-  // Rimuove solo i token eliminati o nascosti
   for (const [id, entry] of tokenNodes.entries()) {
     if (!nextIds.has(id)) {
       entry.el.remove();
@@ -351,7 +359,6 @@ function reconcileTokens(state) {
     }
   }
 
-  // Aggiorna in-place o aggiunge solo ciò che è cambiato
   tokens.forEach((token) => {
     const contentSig = getTokenContentSignature(token);
     const widthPct = `${getTokenWidthPercent(token.diameter_ft, state)}%`;
@@ -360,40 +367,72 @@ function reconcileTokens(state) {
     if (!existing) {
       const el = buildTokenNode(token, state);
       tokenLayerEl.appendChild(el);
-      tokenNodes.set(token.id, { el, contentSignature: contentSig });
+      tokenNodes.set(token.id, {
+        el,
+        contentSignature: contentSig,
+        x: token.x,
+        y: token.y,
+      });
       return;
     }
 
     if (existing.contentSignature !== contentSig) {
       const replacement = buildTokenNode(token, state);
       existing.el.replaceWith(replacement);
-      tokenNodes.set(token.id, { el: replacement, contentSignature: contentSig });
+      tokenNodes.set(token.id, {
+        el: replacement,
+        contentSignature: contentSig,
+        x: token.x,
+        y: token.y,
+      });
       return;
     }
 
-    // Stesso contenuto visivo: aggiorna solo posizione e larghezza proporzionale
-    existing.el.style.left = `${token.x * 100}%`;
-    existing.el.style.top = `${token.y * 100}%`;
+    existing.x = token.x;
+    existing.y = token.y;
     existing.el.style.width = widthPct;
+    positionTokenGpu(existing.el, token.x, token.y);
   });
 }
 
 /**
- * Aggiornamento diretto di un singolo token dal messaggio leggero `token_move`.
- * Evita qualunque reflow della mappa o riscrittura di altri elementi.
+ * Applica gli spostamenti accodati in un unico frame di rendering (requestAnimationFrame).
  */
-function applyTokenMove(tokenId, x, y) {
-  const entry = tokenNodes.get(tokenId);
-  if (entry) {
-    entry.el.style.left = `${x * 100}%`;
-    entry.el.style.top = `${y * 100}%`;
-  }
-  if (lastState && Array.isArray(lastState.tokens)) {
-    const target = lastState.tokens.find((t) => t.id === tokenId);
-    if (target) {
-      target.x = x;
-      target.y = y;
+function flushPendingVisualUpdates() {
+  rafScheduled = false;
+
+  if (pendingTokenMoves.size > 0) {
+    for (const [tokenId, pos] of pendingTokenMoves.entries()) {
+      const entry = tokenNodes.get(tokenId);
+      if (entry) {
+        entry.x = pos.x;
+        entry.y = pos.y;
+        positionTokenGpu(entry.el, pos.x, pos.y);
+      }
+      if (lastState && Array.isArray(lastState.tokens)) {
+        const target = lastState.tokens.find((t) => t.id === tokenId);
+        if (target) {
+          target.x = pos.x;
+          target.y = pos.y;
+        }
+      }
     }
+    pendingTokenMoves.clear();
+  }
+
+  if (pendingRulerUpdate !== null) {
+    if (lastState) {
+      lastState.ruler = pendingRulerUpdate.ruler;
+      renderRuler(lastState);
+    }
+    pendingRulerUpdate = null;
+  }
+}
+
+function scheduleVisualFlush() {
+  if (!rafScheduled) {
+    rafScheduled = true;
+    window.requestAnimationFrame(flushPendingVisualUpdates);
   }
 }
 
@@ -427,8 +466,7 @@ function renderCombatScene(state) {
     currentMapRatio = DEFAULT_MAP_RATIO;
   }
 
-  // Esegue fitMapFrame() solo quando entra in combattimento o cambia mappa
-  if (layoutChanged) {
+  if (layoutChanged || frameWidth === 0 || frameHeight === 0) {
     lastCombatLayoutKey = layoutKey;
     fitMapFrame();
   }
@@ -484,17 +522,18 @@ function connectWebSocket() {
       return;
     }
     if (message.type === "token_move") {
-      applyTokenMove(message.id, message.x, message.y);
+      pendingTokenMoves.set(message.id, { x: message.x, y: message.y });
+      scheduleVisualFlush();
       return;
     }
     if (message.type === "ruler_move") {
-      if (lastState) {
-        lastState.ruler = message.ruler;
-        renderRuler(lastState);
-      }
+      pendingRulerUpdate = { ruler: message.ruler };
+      scheduleVisualFlush();
       return;
     }
     if (message.type === "state" && message.state) {
+      pendingTokenMoves.clear();
+      pendingRulerUpdate = null;
       renderState(message.state);
     }
   });

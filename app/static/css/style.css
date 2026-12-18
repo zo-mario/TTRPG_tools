@@ -639,6 +639,18 @@ body {
   touch-action: none;
 }
 
+/* Schermo Giocatori: movimento token accelerato su GPU (translate3d) + interpolazione */
+.display-stage .map-token {
+  left: 0;
+  top: 0;
+  will-change: transform;
+  transition: transform 55ms linear;
+}
+
+.display-stage .token-layer.no-transition .map-token {
+  transition: none;
+}
+
 .gm-map-stage .map-token {
   cursor: grab;
 }

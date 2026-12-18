@@ -47,7 +47,9 @@ class ConnectionManager:
         await self._broadcast_role("gm", state)
         await self._broadcast_role("display", state)
 
-    async def broadcast_token_move(self, token: Token) -> None:
+    async def broadcast_token_move(
+        self, token: Token, exclude_gm: WebSocket | None = None
+    ) -> None:
         """Invia un aggiornamento leggero solo coordinate (niente payload completo)."""
         message = {
             "type": "token_move",
@@ -55,12 +57,14 @@ class ConnectionManager:
             "x": token.x,
             "y": token.y,
         }
-        await self._send_raw_to_role("gm", message)
+        await self._send_raw_to_role("gm", message, exclude=exclude_gm)
         # Rispetta la privacy: i token nascosti non vengono mai inviati allo schermo giocatori
         if token.visible:
             await self._send_raw_to_role("display", message)
 
-    async def broadcast_ruler_move(self, ruler: MapRuler | None) -> None:
+    async def broadcast_ruler_move(
+        self, ruler: MapRuler | None, exclude_gm: WebSocket | None = None
+    ) -> None:
         """Invia un aggiornamento leggero dedicato al solo righello di misurazione."""
         gm_msg = {
             "type": "ruler_move",
@@ -75,7 +79,7 @@ class ConnectionManager:
             "type": "ruler_move",
             "ruler": display_ruler,
         }
-        await self._send_raw_to_role("gm", gm_msg)
+        await self._send_raw_to_role("gm", gm_msg, exclude=exclude_gm)
         await self._send_raw_to_role("display", display_msg)
 
     async def broadcast_presence(
@@ -84,8 +88,13 @@ class ConnectionManager:
         """Aggiorna le Console Master quando cambia il numero di client connessi."""
         await self._broadcast_role("gm", state, exclude=exclude)
 
-    async def _send_raw_to_role(self, role: ClientRole, message: dict) -> None:
-        clients = list(self._bucket(role))
+    async def _send_raw_to_role(
+        self,
+        role: ClientRole,
+        message: dict,
+        exclude: WebSocket | None = None,
+    ) -> None:
+        clients = [ws for ws in self._bucket(role) if ws is not exclude]
         if not clients:
             return
         stale: list[WebSocket] = []

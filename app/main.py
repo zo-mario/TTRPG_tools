@@ -1,6 +1,7 @@
 """Entry point FastAPI per Daggerheart Dual-Screen Table."""
 
 import asyncio
+import json
 import os
 import signal
 import threading
@@ -11,6 +12,7 @@ from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocket
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from pydantic import ValidationError
 
 from app.assets import AssetCategory, AssetManager
 from app.models import (
@@ -134,14 +136,55 @@ def create_app(
         websocket: WebSocket,
         role: ClientRole = Query(default="display"),
     ) -> None:
-        """Mantiene sincronizzati in tempo reale Console Master e Schermo Giocatori."""
+        """Mantiene sincronizzati in tempo reale Console Master e Schermo Giocatori.
+
+        Sul canale `gm` accetta anche comandi leggeri di trascinamento (`token_move`
+        e `ruler_move`) per evitare l'overhead HTTP durante il drag live.
+        """
         await ws_manager.connect(websocket, role)
         try:
             await ws_manager.send_state_to_one(websocket, role, store.state)
             await ws_manager.broadcast_presence(store.state, exclude=websocket)
 
             while True:
-                await websocket.receive_text()
+                raw_text = await websocket.receive_text()
+                # Lo schermo giocatori è sempre in sola lettura
+                if role != "gm":
+                    continue
+
+                try:
+                    msg = json.loads(raw_text)
+                except ValueError:
+                    continue
+
+                if not isinstance(msg, dict):
+                    continue
+
+                msg_type = msg.get("type")
+                if msg_type == "token_move":
+                    token_id = msg.get("id")
+                    if not isinstance(token_id, str):
+                        continue
+                    try:
+                        move_payload = TokenUpdateRequest(
+                            x=msg.get("x"),
+                            y=msg.get("y"),
+                            persist=bool(msg.get("persist", False)),
+                        )
+                    except ValidationError:
+                        continue
+                    token = store.update_token(token_id, move_payload)
+                    if token is not None:
+                        await ws_manager.broadcast_token_move(token, exclude_gm=websocket)
+                elif msg_type == "ruler_move":
+                    try:
+                        ruler_payload = RulerUpdateRequest(ruler=msg.get("ruler"))
+                    except ValidationError:
+                        continue
+                    store.set_ruler(ruler_payload.ruler)
+                    await ws_manager.broadcast_ruler_move(
+                        store.state.ruler, exclude_gm=websocket
+                    )
         except WebSocketDisconnect:
             pass
         finally:

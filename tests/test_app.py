@@ -350,6 +350,65 @@ def test_token_move_delta_and_deferred_disk_persistence(tmp_path: Path) -> None:
         assert saved_lyra_end["x"] == 0.88 and saved_lyra_end["y"] == 0.91
 
 
+def test_websocket_direct_drag_streaming_and_readonly_display(tmp_path: Path) -> None:
+    client, _, state_file = _make_client(tmp_path)
+
+    with (
+        client,
+        client.websocket_connect("/ws?role=display") as ws_display,
+        client.websocket_connect("/ws?role=gm") as ws_gm,
+    ):
+        ws_display.receive_json()
+        ws_gm.receive_json()
+
+        r_tok = client.post(
+            "/api/tokens",
+            json={"name": "Lyra", "kind": "pg", "x": 0.1, "y": 0.1, "visible": True},
+        )
+        tid = r_tok.json()["token"]["id"]
+        ws_display.receive_json()
+        ws_gm.receive_json()
+
+        # Display prova a inviare uno spostamento (deve essere ignorato: sola lettura)
+        ws_display.send_json({"type": "token_move", "id": tid, "x": 0.99, "y": 0.99, "persist": True})
+
+        # GM invia payload non validi: non devono chiudere la connessione
+        ws_gm.send_text("non-e-json")
+        ws_gm.send_json({"type": "token_move", "id": tid, "x": 5.0, "y": 0.2, "persist": False})
+
+        # GM invia movimento live sul WebSocket senza salvataggio disco
+        ws_gm.send_json({"type": "token_move", "id": tid, "x": 0.55, "y": 0.45, "persist": False})
+        assert ws_display.receive_json() == {"type": "token_move", "id": tid, "x": 0.55, "y": 0.45}
+
+        saved_mid = json.loads(state_file.read_text(encoding="utf-8"))
+        assert saved_mid["tokens"][0]["x"] == 0.1
+
+        # GM invia rilascio finale sul WebSocket con persist=True
+        ws_gm.send_json({"type": "token_move", "id": tid, "x": 0.62, "y": 0.71, "persist": True})
+        assert ws_display.receive_json() == {"type": "token_move", "id": tid, "x": 0.62, "y": 0.71}
+
+        saved_end = json.loads(state_file.read_text(encoding="utf-8"))
+        assert saved_end["tokens"][0]["x"] == 0.62 and saved_end["tokens"][0]["y"] == 0.71
+
+        # GM invia righello pubblico e poi privato direttamente su WebSocket
+        ws_gm.send_json(
+            {
+                "type": "ruler_move",
+                "ruler": {"x1": 0.1, "y1": 0.1, "x2": 0.5, "y2": 0.5, "visible_to_players": True},
+            }
+        )
+        msg_pub = ws_display.receive_json()
+        assert msg_pub["type"] == "ruler_move" and msg_pub["ruler"]["x2"] == 0.5
+
+        ws_gm.send_json(
+            {
+                "type": "ruler_move",
+                "ruler": {"x1": 0.2, "y1": 0.2, "x2": 0.8, "y2": 0.8, "visible_to_players": False},
+            }
+        )
+        assert ws_display.receive_json() == {"type": "ruler_move", "ruler": None}
+
+
 def test_shutdown_endpoint_broadcasts_and_triggers_callback(tmp_path: Path) -> None:
     called = []
     client, _, state_file = _make_client(tmp_path, on_shutdown=lambda: called.append(True))

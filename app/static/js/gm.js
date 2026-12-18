@@ -107,6 +107,7 @@ let draggingState = null; // Trascinamento token in corso
 let rulerToolActive = false; // Strumento righello attivo
 let measuringState = null; // Misurazione in corso { x1, y1, x2, y2, lastSentAt }
 let playerDisplayWindow = null;
+let gmSocket = null;
 let isShuttingDown = false;
 let assetsPollTimerId = null;
 
@@ -125,6 +126,56 @@ async function sendApi(url, method, body) {
     console.error(`Errore API ${method} ${url}:`, response.status);
   }
   return response;
+}
+
+/**
+ * Invia uno spostamento token direttamente sul WebSocket aperto (latenza minima).
+ * Se il WebSocket non è pronto, usa come fallback la chiamata HTTP PATCH.
+ */
+function streamTokenMove(tokenId, x, y, persist) {
+  const roundedX = Number(x.toFixed(4));
+  const roundedY = Number(y.toFixed(4));
+
+  // Aggiorna subito lo stato locale e l'anteprima giocatori in Console
+  applyGmTokenMove(tokenId, roundedX, roundedY);
+
+  if (gmSocket && gmSocket.readyState === WebSocket.OPEN) {
+    gmSocket.send(
+      JSON.stringify({
+        type: "token_move",
+        id: tokenId,
+        x: roundedX,
+        y: roundedY,
+        persist,
+      }),
+    );
+    return;
+  }
+
+  sendApi(`/api/tokens/${encodeURIComponent(tokenId)}`, "PATCH", {
+    x: roundedX,
+    y: roundedY,
+    persist,
+  });
+}
+
+/**
+ * Invia l'aggiornamento live del righello direttamente sul WebSocket aperto.
+ */
+function streamRulerMove(rulerObj) {
+  applyGmRulerMove(rulerObj);
+
+  if (gmSocket && gmSocket.readyState === WebSocket.OPEN) {
+    gmSocket.send(
+      JSON.stringify({
+        type: "ruler_move",
+        ruler: rulerObj,
+      }),
+    );
+    return;
+  }
+
+  sendApi("/api/ruler", "PUT", { ruler: rulerObj });
 }
 
 function clamp01(value) {
@@ -626,14 +677,10 @@ function attachTokenDragHandlers(el, tokenId) {
     el.style.top = `${normY * 100}%`;
 
     const now = performance.now();
-    if (draggingState.moved && now - draggingState.lastSentAt > 60) {
+    if (draggingState.moved && now - draggingState.lastSentAt > 33) {
       draggingState.lastSentAt = now;
-      // persist: false evita scritture sincrone su disco durante i frame del drag
-      sendApi(`/api/tokens/${encodeURIComponent(tokenId)}`, "PATCH", {
-        x: Number(normX.toFixed(4)),
-        y: Number(normY.toFixed(4)),
-        persist: false,
-      });
+      // Streaming diretto su WebSocket (~30 Hz) senza scrittura su disco
+      streamTokenMove(tokenId, normX, normY, false);
     }
   });
 
@@ -646,12 +693,8 @@ function attachTokenDragHandlers(el, tokenId) {
     draggingState = null;
 
     if (moved && lastX !== null && lastY !== null) {
-      // Al rilascio persiste atomicamente la posizione finale su JSON
-      sendApi(`/api/tokens/${encodeURIComponent(tokenId)}`, "PATCH", {
-        x: Number(lastX.toFixed(4)),
-        y: Number(lastY.toFixed(4)),
-        persist: true,
-      });
+      // Al rilascio salva atomicamente la posizione finale su JSON
+      streamTokenMove(tokenId, lastX, lastY, true);
     }
   };
 
@@ -1160,16 +1203,14 @@ rulerModeBtnEl.addEventListener("click", () => {
 rulerClearBtnEl.addEventListener("click", () => {
   measuringState = null;
   renderGmRuler(null);
-  sendApi("/api/ruler", "PUT", { ruler: null });
+  streamRulerMove(null);
 });
 
 rulerPublicToggleEl.addEventListener("change", () => {
   if (currentState && currentState.ruler) {
-    sendApi("/api/ruler", "PUT", {
-      ruler: {
-        ...currentState.ruler,
-        visible_to_players: rulerPublicToggleEl.checked,
-      },
+    streamRulerMove({
+      ...currentState.ruler,
+      visible_to_players: rulerPublicToggleEl.checked,
     });
   }
 });
@@ -1243,9 +1284,9 @@ gmMapFrameEl.addEventListener("pointermove", (event) => {
   renderGmRuler(rulerObj);
 
   const now = performance.now();
-  if (now - measuringState.lastSentAt > 80) {
+  if (now - measuringState.lastSentAt > 33) {
     measuringState.lastSentAt = now;
-    sendApi("/api/ruler", "PUT", { ruler: rulerObj });
+    streamRulerMove(rulerObj);
   }
 });
 
@@ -1265,10 +1306,10 @@ function finishMeasuring() {
   const movedEnough = Math.hypot(finalRuler.x2 - finalRuler.x1, finalRuler.y2 - finalRuler.y1) > 0.004;
   if (movedEnough) {
     renderGmRuler(finalRuler);
-    sendApi("/api/ruler", "PUT", { ruler: finalRuler });
+    streamRulerMove(finalRuler);
   } else {
     renderGmRuler(null);
-    sendApi("/api/ruler", "PUT", { ruler: null });
+    streamRulerMove(null);
   }
 }
 
@@ -1565,6 +1606,7 @@ function connectWebSocket() {
 
   const protocol = window.location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${protocol}://${window.location.host}/ws?role=gm`);
+  gmSocket = ws;
 
   ws.addEventListener("open", () => {
     wsStatusEl.textContent = "Connesso";
@@ -1592,6 +1634,9 @@ function connectWebSocket() {
   });
 
   ws.addEventListener("close", () => {
+    if (gmSocket === ws) {
+      gmSocket = null;
+    }
     if (isShuttingDown) {
       return;
     }
