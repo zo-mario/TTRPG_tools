@@ -14,6 +14,41 @@ MAX_STATUS_LENGTH = 24
 FEET_PER_METER = 3.28084
 FEET_PER_SQUARE = 5.0
 
+ALLOWED_TOKEN_ICONS: frozenset[str] = frozenset(
+    {
+        "sword",
+        "shield",
+        "bow",
+        "wand",
+        "dagger",
+        "lute",
+        "leaf",
+        "sun",
+        "skull",
+        "dragon",
+        "claw",
+        "spider",
+        "ghost",
+        "crown",
+        "axe",
+        "eye",
+        "campfire",
+        "chest",
+        "star",
+        "tower",
+    }
+)
+
+
+def _validate_icon(value: str | None) -> str | None:
+    """Verifica che il nome dell'icona appartenga al catalogo vettoriale supportato."""
+    if value is None or value == "":
+        return None
+    normalized = value.strip().lower()
+    if normalized not in ALLOWED_TOKEN_ICONS:
+        raise ValueError(f"Icona token non valida: '{value}'.")
+    return normalized
+
 
 def _clean_statuses(values: list[str]) -> list[str]:
     """Pulisce, limita lunghezza e rimuove duplicati dalla lista status di un token."""
@@ -70,6 +105,7 @@ class Token(BaseModel):
     name: str = Field(min_length=1, max_length=40)
     kind: TokenKind = "pg"
     color: str = Field(default="#38bdf8", pattern=r"^#[0-9a-fA-F]{6}$")
+    icon: str | None = None
     image: str | None = None
     x: float = Field(default=0.5, ge=0.0, le=1.0)
     y: float = Field(default=0.5, ge=0.0, le=1.0)
@@ -95,6 +131,11 @@ class Token(BaseModel):
             copied.pop("size", None)
             return copied
         return data
+
+    @field_validator("icon")
+    @classmethod
+    def validate_icon(cls, value: str | None) -> str | None:
+        return _validate_icon(value)
 
     @field_validator("statuses")
     @classmethod
@@ -215,12 +256,18 @@ class TokenCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=40)
     kind: TokenKind = "pg"
     color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    icon: str | None = None
     image: str | None = None
     x: float = Field(default=0.5, ge=0.0, le=1.0)
     y: float = Field(default=0.5, ge=0.0, le=1.0)
     diameter_ft: float = Field(default=5.0, ge=1.0, le=60.0)
     visible: bool = True
     statuses: list[str] = Field(default_factory=list)
+
+    @field_validator("icon")
+    @classmethod
+    def validate_icon(cls, value: str | None) -> str | None:
+        return _validate_icon(value)
 
     @field_validator("statuses")
     @classmethod
@@ -229,11 +276,13 @@ class TokenCreateRequest(BaseModel):
 
 
 class TokenUpdateRequest(BaseModel):
-    """Aggiornamento parziale di un token (posizione, diametro, status, visibilità)."""
+    """Aggiornamento parziale di un token (posizione, diametro, icona, status, visibilità)."""
 
     name: str | None = Field(default=None, min_length=1, max_length=40)
     kind: TokenKind | None = None
     color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    icon: str | None = None
+    clear_icon: bool = False
     image: str | None = None
     clear_image: bool = False
     x: float | None = Field(default=None, ge=0.0, le=1.0)
@@ -241,6 +290,11 @@ class TokenUpdateRequest(BaseModel):
     diameter_ft: float | None = Field(default=None, ge=1.0, le=60.0)
     visible: bool | None = None
     statuses: list[str] | None = None
+
+    @field_validator("icon")
+    @classmethod
+    def validate_icon(cls, value: str | None) -> str | None:
+        return _validate_icon(value)
 
     @field_validator("statuses")
     @classmethod

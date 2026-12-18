@@ -682,9 +682,16 @@ body {
 .token-initials {
   font-weight: 800;
   font-size: clamp(0.45rem, 42cqw, 1.35rem);
-  color: #090b10;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+  color: var(--token-ink, #090b10);
   pointer-events: none;
+}
+
+.token-icon-svg {
+  width: 68%;
+  height: 68%;
+  color: var(--token-ink, #090b10);
+  pointer-events: none;
+  display: block;
 }
 
 .token-name-tag {
@@ -746,6 +753,69 @@ body {
 .preview-stage .token-initials,
 .preview-stage .token-name-tag {
   display: none;
+}
+
+/* Griglia selettore icone / disegni token nella Console Master */
+.icon-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
+  gap: 0.32rem;
+}
+
+.icon-picker-compact {
+  grid-template-columns: repeat(auto-fill, minmax(30px, 1fr));
+}
+
+.icon-pick-btn {
+  aspect-ratio: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-page);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.icon-pick-btn svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.icon-picker-compact .icon-pick-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.icon-pick-btn:hover {
+  border-color: #4f5e80;
+  color: var(--text-primary);
+  background: var(--bg-surface-alt);
+}
+
+.icon-pick-btn.is-active {
+  border-color: var(--accent-primary);
+  background: rgba(76, 139, 245, 0.24);
+  color: #ffffff;
+}
+
+.token-swatch-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+}
+
+.token-swatch-icon svg {
+  width: 13px;
+  height: 13px;
 }
 
 /* Form aggiunta token ed elenco token */

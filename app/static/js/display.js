@@ -267,12 +267,18 @@ function renderTokens(state) {
 
     const disc = document.createElement("div");
     disc.className = "token-disc";
+    disc.style.setProperty("--token-ink", window.getTokenInkColor(token.color));
 
     if (token.image) {
       const img = document.createElement("img");
       img.src = `/assets/tokens/${encodeURIComponent(token.image)}`;
       img.alt = token.name;
       disc.appendChild(img);
+    } else if (token.icon) {
+      const iconSvg = window.createTokenIconSvg(token.icon);
+      if (iconSvg) {
+        disc.appendChild(iconSvg);
+      }
     } else {
       const initials = document.createElement("span");
       initials.className = "token-initials";

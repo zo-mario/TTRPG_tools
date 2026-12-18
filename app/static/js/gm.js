@@ -52,6 +52,7 @@ const editTokenNameEl = document.getElementById("edit-token-name");
 const editTokenKindEl = document.getElementById("edit-token-kind");
 const editTokenColorEl = document.getElementById("edit-token-color");
 const editTokenImageEl = document.getElementById("edit-token-image");
+const editTokenIconPickerEl = document.getElementById("edit-token-icon-picker");
 const editTokenSizeRangeEl = document.getElementById("edit-token-size-range");
 const editTokenSizeValueEl = document.getElementById("edit-token-size-value");
 const editActiveStatusesEl = document.getElementById("edit-active-statuses");
@@ -67,6 +68,7 @@ const tokenKindSelectEl = document.getElementById("token-kind-select");
 const tokenColorInputEl = document.getElementById("token-color-input");
 const tokenSizeSelectEl = document.getElementById("token-size-select");
 const tokenImageSelectEl = document.getElementById("token-image-select");
+const createTokenIconPickerEl = document.getElementById("create-token-icon-picker");
 const tokenHiddenCheckboxEl = document.getElementById("token-hidden-checkbox");
 const tokenListEl = document.getElementById("token-list");
 const tokenCountEl = document.getElementById("token-count");
@@ -99,6 +101,7 @@ let currentState = null;
 let currentAssets = { backgrounds: [], maps: [], tokens: [] };
 let lastAssetsSignature = "";
 let selectedTokenId = null;
+let selectedCreateIcon = null;
 let gmMapRatio = DEFAULT_MAP_RATIO;
 let draggingState = null; // Trascinamento token in corso
 let rulerToolActive = false; // Strumento righello attivo
@@ -367,6 +370,49 @@ function renderTokenImageSelects() {
   populateTokenImageSelect(editTokenImageEl, selected ? selected.image || "" : "");
 }
 
+/**
+ * Costruisce una griglia di pulsanti per scegliere un'icona/disegno vettoriale.
+ */
+function buildIconPicker(containerEl, activeIcon, onSelect) {
+  containerEl.innerHTML = "";
+
+  // Prima opzione: nessuna icona (mostra iniziali)
+  const noneBtn = document.createElement("button");
+  noneBtn.type = "button";
+  noneBtn.className = "icon-pick-btn";
+  noneBtn.classList.toggle("is-active", !activeIcon);
+  noneBtn.title = "Nessuna icona (mostra iniziali)";
+  noneBtn.textContent = "Aa";
+  noneBtn.addEventListener("click", () => onSelect(null));
+  containerEl.appendChild(noneBtn);
+
+  (window.TOKEN_ICON_CATALOG || []).forEach((item) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "icon-pick-btn";
+    btn.classList.toggle("is-active", activeIcon === item.id);
+    btn.title = item.label;
+    btn.setAttribute("aria-label", item.label);
+
+    const svg = window.createTokenIconSvg(item.id, "icon-pick-svg");
+    if (svg) {
+      btn.appendChild(svg);
+    }
+    btn.addEventListener("click", () => onSelect(item.id));
+    containerEl.appendChild(btn);
+  });
+}
+
+function renderCreateIconPicker() {
+  buildIconPicker(createTokenIconPickerEl, selectedCreateIcon, (iconId) => {
+    selectedCreateIcon = iconId;
+    if (iconId) {
+      tokenImageSelectEl.value = "";
+    }
+    renderCreateIconPicker();
+  });
+}
+
 /* --------------------------------------------------------------------------
    Rendering Righello (mappa GM e anteprima giocatori)
    -------------------------------------------------------------------------- */
@@ -468,6 +514,7 @@ function buildTokenElement(token, interactive) {
 
   const disc = document.createElement("div");
   disc.className = "token-disc";
+  disc.style.setProperty("--token-ink", window.getTokenInkColor(token.color));
 
   if (token.image) {
     const img = document.createElement("img");
@@ -475,6 +522,11 @@ function buildTokenElement(token, interactive) {
     img.alt = token.name;
     img.draggable = false;
     disc.appendChild(img);
+  } else if (token.icon) {
+    const iconSvg = window.createTokenIconSvg(token.icon);
+    if (iconSvg) {
+      disc.appendChild(iconSvg);
+    }
   } else {
     const initials = document.createElement("span");
     initials.className = "token-initials";
@@ -634,6 +686,20 @@ function renderTokenEditor() {
   editTokenColorEl.value = token.color;
   populateTokenImageSelect(editTokenImageEl, token.image || "");
 
+  // Aggiorna griglia icone/disegni per il token selezionato
+  buildIconPicker(editTokenIconPickerEl, token.image ? null : token.icon, (iconId) => {
+    if (iconId) {
+      sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", {
+        icon: iconId,
+        clear_image: true,
+      });
+    } else {
+      sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", {
+        clear_icon: true,
+      });
+    }
+  });
+
   const diameterFt = token.diameter_ft || 5;
   editTokenSizeRangeEl.value = String(diameterFt);
   editTokenSizeValueEl.textContent = formatTokenDiameter(diameterFt, currentState);
@@ -736,6 +802,14 @@ function renderTokenList(tokens) {
     const swatch = document.createElement("span");
     swatch.className = "token-swatch";
     swatch.style.background = token.color;
+    if (!token.image && token.icon) {
+      swatch.classList.add("token-swatch-icon");
+      swatch.style.color = window.getTokenInkColor(token.color);
+      const miniSvg = window.createTokenIconSvg(token.icon, "token-mini-svg");
+      if (miniSvg) {
+        swatch.appendChild(miniSvg);
+      }
+    }
 
     const textCol = document.createElement("div");
     textCol.className = "token-row-text";
@@ -1272,7 +1346,10 @@ editTokenImageEl.addEventListener("change", () => {
   }
   const selectedImg = editTokenImageEl.value;
   if (selectedImg) {
-    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { image: selectedImg });
+    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", {
+      image: selectedImg,
+      clear_icon: true,
+    });
   } else {
     sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { clear_image: true });
   }
@@ -1358,6 +1435,13 @@ tokenKindSelectEl.addEventListener("change", () => {
   tokenColorInputEl.value = DEFAULT_KIND_COLORS[tokenKindSelectEl.value] || "#38bdf8";
 });
 
+tokenImageSelectEl.addEventListener("change", () => {
+  if (tokenImageSelectEl.value) {
+    selectedCreateIcon = null;
+    renderCreateIconPicker();
+  }
+});
+
 tokenCreateFormEl.addEventListener("submit", async (event) => {
   event.preventDefault();
   const name = tokenNameInputEl.value.trim();
@@ -1372,6 +1456,7 @@ tokenCreateFormEl.addEventListener("submit", async (event) => {
     name,
     kind: tokenKindSelectEl.value,
     color: tokenColorInputEl.value,
+    icon: tokenImageSelectEl.value ? null : selectedCreateIcon,
     image: tokenImageSelectEl.value || null,
     diameter_ft: Number.parseFloat(tokenSizeSelectEl.value) || 5.0,
     x: Number(clamp01(0.5 + offsetX).toFixed(4)),
@@ -1466,6 +1551,7 @@ function connectWebSocket() {
 }
 
 connectWebSocket();
+renderCreateIconPicker();
 refreshAssets(true);
 assetsPollTimerId = window.setInterval(() => {
   if (!isShuttingDown) {

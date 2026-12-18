@@ -138,23 +138,36 @@ def test_tokens_edit_diameter_statuses_and_websocket_visibility(tmp_path: Path) 
         assert len(msg_display["state"]["tokens"]) == 1
         assert len(msg_gm["state"]["tokens"]) == 1
 
-        # Modifica diametro fisico e aggiunge status (con deduplicazione e pulizia spazi)
+        # Modifica diametro fisico, icona e aggiunge status (con deduplicazione e pulizia spazi)
         res_edit = client.patch(
             f"/api/tokens/{pg_id}",
             json={
                 "diameter_ft": 10.0,
+                "icon": "sword",
+                "clear_image": True,
                 "statuses": [" Vulnerabile ", "vulnerabile", "Trattenuto", ""],
             },
         )
         assert res_edit.status_code == 200
         updated_token = res_edit.json()["token"]
         assert updated_token["diameter_ft"] == 10.0
+        assert updated_token["icon"] == "sword"
+        assert updated_token["image"] is None
         assert updated_token["statuses"] == ["Vulnerabile", "Trattenuto"]
 
         msg_display = ws_display.receive_json()
         msg_gm = ws_gm.receive_json()
         assert msg_display["state"]["tokens"][0]["diameter_ft"] == 10.0
+        assert msg_display["state"]["tokens"][0]["icon"] == "sword"
         assert msg_display["state"]["tokens"][0]["statuses"] == ["Vulnerabile", "Trattenuto"]
+
+        # Icona non valida viene rifiutata; clear_icon rimuove l'icona
+        assert client.patch(f"/api/tokens/{pg_id}", json={"icon": "non_esiste"}).status_code == 422
+        res_clear = client.patch(f"/api/tokens/{pg_id}", json={"clear_icon": True})
+        assert res_clear.status_code == 200
+        assert res_clear.json()["token"]["icon"] is None
+        ws_display.receive_json()
+        ws_gm.receive_json()
 
         # Nemico nascosto: visibile solo al GM
         res_enemy = client.post(
@@ -288,6 +301,7 @@ def test_json_persistence_legacy_migration_and_missing_assets(tmp_path: Path) ->
         json={
             "name": "Kael",
             "kind": "pg",
+            "icon": "shield",
             "x": 0.33,
             "y": 0.66,
             "diameter_ft": 10.0,
@@ -303,6 +317,7 @@ def test_json_persistence_legacy_migration_and_missing_assets(tmp_path: Path) ->
     assert restored["fear"]["count"] == 5
     assert restored["map_scale_width"] == 90
     assert restored["tokens"][0]["diameter_ft"] == 10.0
+    assert restored["tokens"][0]["icon"] == "shield"
     assert restored["tokens"][0]["statuses"] == ["Vulnerabile"]
 
     # Migrazione retrocompatibile da salvataggio con vecchio campo `size`

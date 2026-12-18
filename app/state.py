@@ -148,6 +148,7 @@ class StateStore:
             name=payload.name.strip(),
             kind=payload.kind,
             color=color,
+            icon=payload.icon,
             image=payload.image,
             x=round(payload.x, 4),
             y=round(payload.y, 4),
@@ -171,6 +172,10 @@ class StateStore:
             token.kind = payload.kind
         if payload.color is not None:
             token.color = payload.color
+        if payload.clear_icon:
+            token.icon = None
+        elif payload.icon is not None:
+            token.icon = payload.icon
         if payload.clear_image:
             token.image = None
         elif payload.image is not None:

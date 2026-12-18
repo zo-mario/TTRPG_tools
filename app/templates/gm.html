@@ -250,6 +250,14 @@
               </label>
             </div>
 
+            <!-- Scelta disegno / icona vettoriale del token -->
+            <div class="editor-section">
+              <span class="field-label">Disegno / Icona nel token</span>
+              <div id="edit-token-icon-picker" class="icon-picker-grid" role="group" aria-label="Scegli icona token">
+                <!-- Popolato da gm.js -->
+              </div>
+            </div>
+
             <!-- Controllo dimensione fisica proporzionale alla larghezza mappa -->
             <div class="editor-section">
               <div class="panel-header-row">
@@ -360,6 +368,13 @@
               </label>
             </div>
 
+            <div class="field-group">
+              <span class="field-label">Disegno / Icona (opzionale)</span>
+              <div id="create-token-icon-picker" class="icon-picker-grid icon-picker-compact" role="group" aria-label="Icona nuovo token">
+                <!-- Popolato da gm.js -->
+              </div>
+            </div>
+
             <div class="form-footer-row">
               <label class="toggle-row">
                 <input id="token-hidden-checkbox" type="checkbox" />
@@ -412,6 +427,7 @@
     </div>
   </div>
 
+  <script src="/static/js/token_icons.js" defer></script>
   <script src="/static/js/gm.js" defer></script>
 </body>
 </html>
