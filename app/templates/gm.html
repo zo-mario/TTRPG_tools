@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Daggerheart — Console Master</title>
-  <link rel="stylesheet" href="/static/css/style.css" />
+  <link rel="stylesheet" href="/static/css/style.css?v=2" />
 </head>
 <body class="gm-body">
   <!-- Barra superiore della Console Master -->
@@ -238,21 +238,29 @@
               </label>
 
               <label class="field-group">
-                <span class="field-label">Colore</span>
+                <span class="field-label">Colore bordo / sfondo</span>
                 <input id="edit-token-color" type="color" class="input color-input" value="#38bdf8" />
               </label>
+            </div>
 
-              <label class="field-group">
-                <span class="field-label">Immagine</span>
-                <select id="edit-token-image" class="input">
-                  <option value="">Solo colore e nome</option>
-                </select>
-              </label>
+            <!-- Scelta immagine locale da assets/tokens/ come facciata del token -->
+            <div class="editor-section">
+              <div class="panel-header-row">
+                <span class="field-label">
+                  Immagine facciata token (<code>assets/tokens/</code> &middot; <span id="edit-token-images-count">0</span>)
+                </span>
+                <button type="button" class="btn btn-ghost btn-sm refresh-token-assets-btn">
+                  &#8635; Aggiorna
+                </button>
+              </div>
+              <div id="edit-token-image-picker" class="token-image-picker" role="group" aria-label="Scegli immagine facciata token">
+                <!-- Popolato da gm.js -->
+              </div>
             </div>
 
             <!-- Scelta disegno / icona vettoriale del token -->
             <div class="editor-section">
-              <span class="field-label">Disegno / Icona nel token</span>
+              <span class="field-label">Oppure Disegno / Icona vettoriale</span>
               <div id="edit-token-icon-picker" class="icon-picker-grid" role="group" aria-label="Scegli icona token">
                 <!-- Popolato da gm.js -->
               </div>
@@ -343,7 +351,7 @@
               </label>
             </div>
 
-            <div class="form-row-3">
+            <div class="form-row-color-size">
               <label class="field-group">
                 <span class="field-label">Colore</span>
                 <input id="token-color-input" type="color" class="input color-input" value="#38bdf8" />
@@ -359,17 +367,24 @@
                   <option value="20">Colossale (20 ft / 6 m)</option>
                 </select>
               </label>
-
-              <label class="field-group">
-                <span class="field-label">Immagine (<code>assets/tokens/</code>)</span>
-                <select id="token-image-select" class="input">
-                  <option value="">Solo colore e nome</option>
-                </select>
-              </label>
             </div>
 
             <div class="field-group">
-              <span class="field-label">Disegno / Icona (opzionale)</span>
+              <div class="panel-header-row">
+                <span class="field-label">
+                  Immagine facciata (<code>assets/tokens/</code> &middot; <span id="create-token-images-count">0</span>)
+                </span>
+                <button type="button" class="btn btn-ghost btn-sm refresh-token-assets-btn">
+                  &#8635; Aggiorna
+                </button>
+              </div>
+              <div id="create-token-image-picker" class="token-image-picker token-image-picker-compact" role="group" aria-label="Immagine nuovo token">
+                <!-- Popolato da gm.js -->
+              </div>
+            </div>
+
+            <div class="field-group">
+              <span class="field-label">Oppure Disegno / Icona (opzionale)</span>
               <div id="create-token-icon-picker" class="icon-picker-grid icon-picker-compact" role="group" aria-label="Icona nuovo token">
                 <!-- Popolato da gm.js -->
               </div>
@@ -427,7 +442,7 @@
     </div>
   </div>
 
-  <script src="/static/js/token_icons.js" defer></script>
-  <script src="/static/js/gm.js" defer></script>
+  <script src="/static/js/token_icons.js?v=2" defer></script>
+  <script src="/static/js/gm.js?v=2" defer></script>
 </body>
 </html>

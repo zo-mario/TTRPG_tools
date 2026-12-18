@@ -830,6 +830,93 @@ body {
   height: 13px;
 }
 
+.token-swatch-img {
+  width: 22px;
+  height: 22px;
+  overflow: hidden;
+  padding: 0;
+}
+
+.token-swatch-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Selettore visivo delle immagini locali da assets/tokens/ */
+.token-image-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: stretch;
+}
+
+.token-image-btn {
+  width: 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.35rem 0.25rem;
+  border: 2px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-page);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.token-image-picker-compact .token-image-btn {
+  width: 68px;
+}
+
+.token-image-btn:hover {
+  border-color: #4f5e80;
+  color: var(--text-primary);
+  background: var(--bg-surface);
+}
+
+.token-image-btn.is-active {
+  border-color: var(--accent-primary);
+  background: rgba(76, 139, 245, 0.2);
+  color: #ffffff;
+}
+
+.token-image-preview {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  background: #0a0c10;
+}
+
+.token-image-picker-compact .token-image-preview {
+  width: 38px;
+  height: 38px;
+}
+
+.token-image-none-circle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border-style: dashed;
+  color: var(--text-secondary);
+}
+
+.token-image-caption {
+  width: 100%;
+  font-size: 0.68rem;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* Form aggiunta token ed elenco token */
 .combat-bottom-grid {
   display: grid;
@@ -863,6 +950,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 0.28rem;
+  min-width: 0;
 }
 
 .form-row-2 {
@@ -871,9 +959,9 @@ body {
   gap: 0.55rem;
 }
 
-.form-row-3 {
+.form-row-color-size {
   display: grid;
-  grid-template-columns: 64px 0.9fr 1.3fr;
+  grid-template-columns: 72px 1fr;
   gap: 0.55rem;
 }
 
@@ -1107,13 +1195,13 @@ body {
 
 .editor-grid {
   display: grid;
-  grid-template-columns: 1.3fr 1fr 64px 1.2fr;
+  grid-template-columns: 1.4fr 1fr 110px;
   gap: 0.55rem;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 720px) {
   .editor-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: 1fr;
   }
 }
 

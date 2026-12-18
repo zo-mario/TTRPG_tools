@@ -51,7 +51,8 @@ const editorDeselectBtnEl = document.getElementById("editor-deselect-btn");
 const editTokenNameEl = document.getElementById("edit-token-name");
 const editTokenKindEl = document.getElementById("edit-token-kind");
 const editTokenColorEl = document.getElementById("edit-token-color");
-const editTokenImageEl = document.getElementById("edit-token-image");
+const editTokenImagePickerEl = document.getElementById("edit-token-image-picker");
+const editTokenImagesCountEl = document.getElementById("edit-token-images-count");
 const editTokenIconPickerEl = document.getElementById("edit-token-icon-picker");
 const editTokenSizeRangeEl = document.getElementById("edit-token-size-range");
 const editTokenSizeValueEl = document.getElementById("edit-token-size-value");
@@ -67,7 +68,8 @@ const tokenNameInputEl = document.getElementById("token-name-input");
 const tokenKindSelectEl = document.getElementById("token-kind-select");
 const tokenColorInputEl = document.getElementById("token-color-input");
 const tokenSizeSelectEl = document.getElementById("token-size-select");
-const tokenImageSelectEl = document.getElementById("token-image-select");
+const createTokenImagePickerEl = document.getElementById("create-token-image-picker");
+const createTokenImagesCountEl = document.getElementById("create-token-images-count");
 const createTokenIconPickerEl = document.getElementById("create-token-icon-picker");
 const tokenHiddenCheckboxEl = document.getElementById("token-hidden-checkbox");
 const tokenListEl = document.getElementById("token-list");
@@ -102,6 +104,7 @@ let currentAssets = { backgrounds: [], maps: [], tokens: [] };
 let lastAssetsSignature = "";
 let selectedTokenId = null;
 let selectedCreateIcon = null;
+let selectedCreateImage = null;
 let gmMapRatio = DEFAULT_MAP_RATIO;
 let draggingState = null; // Trascinamento token in corso
 let rulerToolActive = false; // Strumento righello attivo
@@ -318,7 +321,7 @@ async function refreshAssets(forceRender = false) {
       lastAssetsSignature = signature;
       renderBackgroundsGrid();
       renderMapSelect();
-      renderTokenImageSelects();
+      renderTokenImagePickers();
     }
   } catch (err) {
     console.error("Impossibile aggiornare elenco file:", err);
@@ -394,31 +397,95 @@ function renderMapSelect() {
   mapSelectEl.value = activeMap;
 }
 
-function populateTokenImageSelect(selectEl, preserveValue) {
-  selectEl.innerHTML = "";
-  const noneOpt = document.createElement("option");
-  noneOpt.value = "";
-  noneOpt.textContent = "Solo colore e nome";
-  selectEl.appendChild(noneOpt);
+/**
+ * Costruisce una galleria visuale con anteprime circolari delle immagini locali
+ * presenti in assets/tokens/ per selezionare la facciata del token con un clic.
+ */
+function buildTokenImagePicker(containerEl, activeImage, onSelect) {
+  containerEl.innerHTML = "";
+
+  // Prima opzione: nessuna immagine (usa icona o iniziali)
+  const noneBtn = document.createElement("button");
+  noneBtn.type = "button";
+  noneBtn.className = "token-image-btn";
+  noneBtn.classList.toggle("is-active", !activeImage);
+  noneBtn.title = "Nessuna immagine (usa icona o iniziali)";
+  noneBtn.innerHTML = `
+    <span class="token-image-preview token-image-none-circle">No img</span>
+    <span class="token-image-caption">Nessuna</span>
+  `;
+  noneBtn.addEventListener("click", () => onSelect(null));
+  containerEl.appendChild(noneBtn);
 
   currentAssets.tokens.forEach((filename) => {
-    const opt = document.createElement("option");
-    opt.value = filename;
-    opt.textContent = filename;
-    selectEl.appendChild(opt);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "token-image-btn";
+    btn.classList.toggle("is-active", activeImage === filename);
+    btn.title = filename;
+
+    const img = document.createElement("img");
+    img.className = "token-image-preview";
+    img.src = `/assets/tokens/${encodeURIComponent(filename)}`;
+    img.alt = filename;
+    img.loading = "lazy";
+    img.decoding = "async";
+
+    const caption = document.createElement("span");
+    caption.className = "token-image-caption";
+    caption.textContent = filename.replace(/\.[^.]+$/, "");
+
+    btn.append(img, caption);
+    btn.addEventListener("click", () => onSelect(filename));
+    containerEl.appendChild(btn);
   });
 
-  if (preserveValue && currentAssets.tokens.includes(preserveValue)) {
-    selectEl.value = preserveValue;
-  } else {
-    selectEl.value = "";
+  if (currentAssets.tokens.length === 0) {
+    const hint = document.createElement("span");
+    hint.className = "field-label";
+    hint.textContent = "Copia immagini PNG/JPG/WEBP in assets/tokens/ per vederle qui.";
+    containerEl.appendChild(hint);
   }
 }
 
-function renderTokenImageSelects() {
-  populateTokenImageSelect(tokenImageSelectEl, tokenImageSelectEl.value);
-  const selected = getSelectedToken();
-  populateTokenImageSelect(editTokenImageEl, selected ? selected.image || "" : "");
+function renderCreateImagePicker() {
+  if (selectedCreateImage && !currentAssets.tokens.includes(selectedCreateImage)) {
+    selectedCreateImage = null;
+  }
+  createTokenImagesCountEl.textContent = String(currentAssets.tokens.length);
+  buildTokenImagePicker(createTokenImagePickerEl, selectedCreateImage, (filename) => {
+    selectedCreateImage = filename;
+    if (filename) {
+      selectedCreateIcon = null;
+      renderCreateIconPicker();
+    }
+    renderCreateImagePicker();
+  });
+}
+
+function renderEditImagePicker(token) {
+  editTokenImagesCountEl.textContent = String(currentAssets.tokens.length);
+  if (!token) {
+    editTokenImagePickerEl.innerHTML = "";
+    return;
+  }
+  buildTokenImagePicker(editTokenImagePickerEl, token.image || null, (filename) => {
+    if (filename) {
+      sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", {
+        image: filename,
+        clear_icon: true,
+      });
+    } else {
+      sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", {
+        clear_image: true,
+      });
+    }
+  });
+}
+
+function renderTokenImagePickers() {
+  renderCreateImagePicker();
+  renderEditImagePicker(getSelectedToken());
 }
 
 /**
@@ -455,10 +522,11 @@ function buildIconPicker(containerEl, activeIcon, onSelect) {
 }
 
 function renderCreateIconPicker() {
-  buildIconPicker(createTokenIconPickerEl, selectedCreateIcon, (iconId) => {
+  buildIconPicker(createTokenIconPickerEl, selectedCreateImage ? null : selectedCreateIcon, (iconId) => {
     selectedCreateIcon = iconId;
     if (iconId) {
-      tokenImageSelectEl.value = "";
+      selectedCreateImage = null;
+      renderCreateImagePicker();
     }
     renderCreateIconPicker();
   });
@@ -731,7 +799,7 @@ function renderTokenEditor() {
   }
   editTokenKindEl.value = token.kind;
   editTokenColorEl.value = token.color;
-  populateTokenImageSelect(editTokenImageEl, token.image || "");
+  renderEditImagePicker(token);
 
   // Aggiorna griglia icone/disegni per il token selezionato
   buildIconPicker(editTokenIconPickerEl, token.image ? null : token.icon, (iconId) => {
@@ -849,7 +917,14 @@ function renderTokenList(tokens) {
     const swatch = document.createElement("span");
     swatch.className = "token-swatch";
     swatch.style.background = token.color;
-    if (!token.image && token.icon) {
+    if (token.image) {
+      swatch.classList.add("token-swatch-img");
+      const thumb = document.createElement("img");
+      thumb.src = `/assets/tokens/${encodeURIComponent(token.image)}`;
+      thumb.alt = "";
+      thumb.loading = "lazy";
+      swatch.appendChild(thumb);
+    } else if (token.icon) {
       swatch.classList.add("token-swatch-icon");
       swatch.style.color = window.getTokenInkColor(token.color);
       const miniSvg = window.createTokenIconSvg(token.icon, "token-mini-svg");
@@ -1135,6 +1210,12 @@ document.getElementById("refresh-assets-btn").addEventListener("click", () => {
   refreshAssets(true);
 });
 
+document.querySelectorAll(".refresh-token-assets-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    refreshAssets(true);
+  });
+});
+
 document.getElementById("show-narrative-btn").addEventListener("click", () => {
   sendApi("/api/mode", "PUT", { mode: "narrative" });
 });
@@ -1384,22 +1465,6 @@ editTokenColorEl.addEventListener("change", () => {
   }
 });
 
-editTokenImageEl.addEventListener("change", () => {
-  const token = getSelectedToken();
-  if (!token) {
-    return;
-  }
-  const selectedImg = editTokenImageEl.value;
-  if (selectedImg) {
-    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", {
-      image: selectedImg,
-      clear_icon: true,
-    });
-  } else {
-    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { clear_image: true });
-  }
-});
-
 // Modifica diametro fisico continuo tramite slider (in scala mappa)
 editTokenSizeRangeEl.addEventListener("input", () => {
   const diameterFt = Number.parseFloat(editTokenSizeRangeEl.value);
@@ -1480,13 +1545,6 @@ tokenKindSelectEl.addEventListener("change", () => {
   tokenColorInputEl.value = DEFAULT_KIND_COLORS[tokenKindSelectEl.value] || "#38bdf8";
 });
 
-tokenImageSelectEl.addEventListener("change", () => {
-  if (tokenImageSelectEl.value) {
-    selectedCreateIcon = null;
-    renderCreateIconPicker();
-  }
-});
-
 tokenCreateFormEl.addEventListener("submit", async (event) => {
   event.preventDefault();
   const name = tokenNameInputEl.value.trim();
@@ -1501,8 +1559,8 @@ tokenCreateFormEl.addEventListener("submit", async (event) => {
     name,
     kind: tokenKindSelectEl.value,
     color: tokenColorInputEl.value,
-    icon: tokenImageSelectEl.value ? null : selectedCreateIcon,
-    image: tokenImageSelectEl.value || null,
+    icon: selectedCreateImage ? null : selectedCreateIcon,
+    image: selectedCreateImage || null,
     diameter_ft: Number.parseFloat(tokenSizeSelectEl.value) || 5.0,
     x: Number(clamp01(0.5 + offsetX).toFixed(4)),
     y: Number(clamp01(0.5 + offsetY).toFixed(4)),
@@ -1652,6 +1710,7 @@ function connectWebSocket() {
 }
 
 connectWebSocket();
+renderCreateImagePicker();
 renderCreateIconPicker();
 refreshAssets(true);
 assetsPollTimerId = window.setInterval(() => {

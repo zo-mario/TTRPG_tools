@@ -5,7 +5,7 @@ from typing import Literal
 
 AssetCategory = Literal["backgrounds", "maps", "tokens"]
 
-ALLOWED_EXTENSIONS: frozenset[str] = frozenset({".png", ".jpg", ".jpeg", ".webp"})
+ALLOWED_EXTENSIONS: frozenset[str] = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif"})
 VALID_CATEGORIES: tuple[AssetCategory, ...] = ("backgrounds", "maps", "tokens")
 
 
