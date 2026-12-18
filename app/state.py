@@ -1,7 +1,13 @@
-"""Gestione centralizzata dello stato di sessione in Python."""
+"""Gestione centralizzata dello stato di sessione e persistenza atomica JSON."""
 
+import logging
+import os
+from pathlib import Path
 from uuid import uuid4
 
+from pydantic import ValidationError
+
+from app.assets import AssetManager
 from app.models import (
     FearUpdateRequest,
     SessionState,
@@ -11,6 +17,8 @@ from app.models import (
     ViewMode,
 )
 
+logger = logging.getLogger(__name__)
+
 DEFAULT_TOKEN_COLORS: dict[str, str] = {
     "pg": "#38bdf8",
     "enemy": "#ef4444",
@@ -18,20 +26,62 @@ DEFAULT_TOKEN_COLORS: dict[str, str] = {
 
 
 class StateStore:
-    """Mantiene lo stato corrente della sessione e applica mutazioni validate."""
+    """Mantiene lo stato corrente in memoria e lo salva automaticamente su file JSON."""
 
-    def __init__(self, initial_state: SessionState | None = None) -> None:
-        self._state: SessionState = initial_state or SessionState()
+    def __init__(
+        self,
+        storage_path: Path | None = None,
+        initial_state: SessionState | None = None,
+    ) -> None:
+        self._storage_path = storage_path
+        if initial_state is not None:
+            self._state = initial_state
+        else:
+            self._state = self._load_from_disk()
 
     @property
     def state(self) -> SessionState:
         """Ritorna lo stato corrente della sessione."""
         return self._state
 
+    def reconcile_assets(self, assets: AssetManager) -> None:
+        """Ripulisce eventuali riferimenti a file immagine rimossi dal disco tra sessioni."""
+        changed = False
+
+        if self._state.background and not assets.exists("backgrounds", self._state.background):
+            self._state.background = None
+            changed = True
+
+        if self._state.combat_map and not assets.exists("maps", self._state.combat_map):
+            self._state.combat_map = None
+            changed = True
+
+        for token in self._state.tokens:
+            if token.image and not assets.exists("tokens", token.image):
+                token.image = None
+                changed = True
+
+        if changed:
+            self.save()
+
+    def save(self) -> None:
+        """Salva lo stato corrente su JSON in modo atomico (file temporaneo + replace)."""
+        if self._storage_path is None:
+            return
+
+        self._storage_path.parent.mkdir(parents=True, exist_ok=True)
+        temp_path = self._storage_path.with_suffix(self._storage_path.suffix + ".tmp")
+        temp_path.write_text(
+            self._state.model_dump_json(indent=2),
+            encoding="utf-8",
+        )
+        os.replace(temp_path, self._storage_path)
+
     def adjust_fear(self, delta: int) -> SessionState:
         """Incrementa o decrementa i Punti Paura rimanendo nell'intervallo [0, 99]."""
         new_count = max(0, min(99, self._state.fear.count + delta))
         self._state.fear.count = new_count
+        self.save()
         return self._state
 
     def update_fear(self, payload: FearUpdateRequest) -> SessionState:
@@ -44,21 +94,25 @@ class StateStore:
             self._state.fear.size = payload.size
         if payload.show_pips is not None:
             self._state.fear.show_pips = payload.show_pips
+        self.save()
         return self._state
 
     def set_mode(self, mode: ViewMode) -> SessionState:
         """Imposta la vista attiva (fear, narrative o combat)."""
         self._state.mode = mode
+        self.save()
         return self._state
 
     def set_background(self, background: str | None) -> SessionState:
         """Seleziona l'immagine di sfondo narrativo (o None per sfondo neutro)."""
         self._state.background = background
+        self.save()
         return self._state
 
     def set_combat_map(self, combat_map: str | None) -> SessionState:
         """Seleziona la mappa di combattimento (o None per area neutra)."""
         self._state.combat_map = combat_map
+        self.save()
         return self._state
 
     def add_token(self, payload: TokenCreateRequest) -> Token:
@@ -76,6 +130,7 @@ class StateStore:
             visible=payload.visible,
         )
         self._state.tokens.append(token)
+        self.save()
         return token
 
     def update_token(self, token_id: str, payload: TokenUpdateRequest) -> Token | None:
@@ -103,20 +158,41 @@ class StateStore:
         if payload.visible is not None:
             token.visible = payload.visible
 
+        self.save()
         return token
 
     def remove_token(self, token_id: str) -> bool:
         """Rimuove un token per ID; ritorna True se trovato e rimosso."""
         before = len(self._state.tokens)
         self._state.tokens = [t for t in self._state.tokens if t.id != token_id]
-        return len(self._state.tokens) < before
+        removed = len(self._state.tokens) < before
+        if removed:
+            self.save()
+        return removed
 
     def clear_tokens(self) -> None:
         """Rimuove tutti i token dalla mappa."""
         self._state.tokens = []
+        self.save()
 
     def _find_token(self, token_id: str) -> Token | None:
         for token in self._state.tokens:
             if token.id == token_id:
                 return token
         return None
+
+    def _load_from_disk(self) -> SessionState:
+        """Carica lo stato salvato in precedenza; se assente o corrotto usa i valori iniziali."""
+        if self._storage_path is None or not self._storage_path.is_file():
+            return SessionState()
+
+        try:
+            raw = self._storage_path.read_text(encoding="utf-8")
+            return SessionState.model_validate_json(raw)
+        except (OSError, ValidationError, ValueError) as exc:
+            logger.warning(
+                "Impossibile caricare %s (%s). Ripristino stato iniziale.",
+                self._storage_path,
+                exc,
+            )
+            return SessionState()

@@ -47,12 +47,19 @@ class ConnectionManager:
         await self._broadcast_role("gm", state)
         await self._broadcast_role("display", state)
 
-    async def broadcast_presence(self, state: SessionState) -> None:
-        """Aggiorna le Console Master quando uno schermo giocatori si connette/disconnette."""
-        await self._broadcast_role("gm", state)
+    async def broadcast_presence(
+        self, state: SessionState, exclude: WebSocket | None = None
+    ) -> None:
+        """Aggiorna le Console Master quando cambia il numero di client connessi."""
+        await self._broadcast_role("gm", state, exclude=exclude)
 
-    async def _broadcast_role(self, role: ClientRole, state: SessionState) -> None:
-        clients = list(self._bucket(role))
+    async def _broadcast_role(
+        self,
+        role: ClientRole,
+        state: SessionState,
+        exclude: WebSocket | None = None,
+    ) -> None:
+        clients = [ws for ws in self._bucket(role) if ws is not exclude]
         if not clients:
             return
 
