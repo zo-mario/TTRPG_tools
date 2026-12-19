@@ -1498,6 +1498,16 @@ body {
   transform: none;
 }
 
+/* Toggle nascondi/mostra nomi token su /display e /gm */
+.token-layer.hide-token-names .token-name-tag {
+  display: none;
+}
+
+/* Sulla Console Master il nome riappare al passaggio del mouse anche se nascosto */
+.gm-map-stage .token-layer.hide-token-names .map-token:hover .token-name-tag {
+  display: inline-block;
+}
+
 .token-status-row {
   display: flex;
   flex-wrap: wrap;

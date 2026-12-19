@@ -162,6 +162,11 @@ class StateStore:
         self.save()
         return self._state
 
+    def set_show_token_names(self, show_token_names: bool) -> SessionState:
+        self._state.show_token_names = show_token_names
+        self.save()
+        return self._state
+
     def set_ruler(self, ruler: MapRuler | None) -> SessionState:
         if ruler is not None:
             self._state.ruler = MapRuler(

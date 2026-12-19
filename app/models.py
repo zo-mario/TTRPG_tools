@@ -231,6 +231,7 @@ class SessionState(BaseModel):
         description="Larghezza reale stimata della mappa nell'unità selezionata",
     )
     map_scale_unit: DistanceUnit = "ft"
+    show_token_names: bool = True
     ruler: MapRuler | None = None
     tokens: list[Token] = Field(default_factory=list)
     props: list[MapProp] = Field(default_factory=list)
@@ -279,6 +280,7 @@ class Scenario(BaseModel):
     combat_map: str | None = None
     map_scale_width: float = Field(default=120.0, gt=0.0, le=5000.0)
     map_scale_unit: DistanceUnit = "ft"
+    show_token_names: bool = True
     tokens: list[Token] = Field(default_factory=list)
     props: list[MapProp] = Field(default_factory=list)
     masks: list[MapMask] = Field(default_factory=list)
@@ -328,6 +330,10 @@ class MapUpdateRequest(BaseModel):
 class MapScaleUpdateRequest(BaseModel):
     map_scale_width: float | None = Field(default=None, gt=0.0, le=5000.0)
     map_scale_unit: DistanceUnit | None = None
+
+
+class MapOptionsUpdateRequest(BaseModel):
+    show_token_names: bool | None = None
 
 
 class RulerUpdateRequest(BaseModel):

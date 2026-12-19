@@ -41,6 +41,7 @@ const rulerModeBtnEl = document.getElementById("ruler-mode-btn");
 const rulerClearBtnEl = document.getElementById("ruler-clear-btn");
 const maskModeBtnEl = document.getElementById("mask-mode-btn");
 const lockPropsToggleEl = document.getElementById("lock-props-toggle");
+const showTokenNamesToggleEl = document.getElementById("show-token-names-toggle");
 const rulerPublicToggleEl = document.getElementById("ruler-public-toggle");
 const mapScaleWidthInputEl = document.getElementById("map-scale-width");
 const mapScaleUnitSelectEl = document.getElementById("map-scale-unit");
@@ -1887,6 +1888,7 @@ function renderGmCombatBoard(state) {
   }
 
   if (!draggingToken) {
+    gmTokenLayerEl.classList.toggle("hide-token-names", state.show_token_names === false);
     gmTokenLayerEl.innerHTML = "";
     (state.tokens || []).forEach((token) => {
       gmTokenLayerEl.appendChild(buildTokenElement(token, true));
@@ -2036,6 +2038,7 @@ function renderState(state, meta) {
     mapScaleWidthInputEl.value = String(state.map_scale_width || 120);
   }
   mapScaleUnitSelectEl.value = state.map_scale_unit || "ft";
+  showTokenNamesToggleEl.checked = state.show_token_names !== false;
 
   renderBackgroundsGrid();
   renderMapSelect();
@@ -2235,6 +2238,10 @@ maskModeBtnEl.addEventListener("click", () => {
 
 lockPropsToggleEl.addEventListener("change", () => {
   gmMapStageEl.classList.toggle("props-locked", lockPropsToggleEl.checked);
+});
+
+showTokenNamesToggleEl.addEventListener("change", () => {
+  sendApi("/api/map/options", "PATCH", { show_token_names: showTokenNamesToggleEl.checked });
 });
 
 rulerClearBtnEl.addEventListener("click", () => {

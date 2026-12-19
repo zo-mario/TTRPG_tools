@@ -655,6 +655,7 @@ function renderCombatScene(state) {
   }
 
   reconcileProps(state);
+  tokenLayerEl.classList.toggle("hide-token-names", state.show_token_names === false);
   reconcileTokens(state);
   renderMasks(state);
   renderRuler(state, layoutChanged);

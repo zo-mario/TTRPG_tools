@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Daggerheart — Console Master</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=4" />
+  <link rel="stylesheet" href="/static/css/style.css?v=5" />
 </head>
 <body class="gm-body">
   <!-- Barra superiore della Console Master -->
@@ -201,6 +201,10 @@
             <label class="toggle-row toggle-compact" title="Blocca ostacoli e oggetti sulla mappa per non spostarli per sbaglio mentre muovi i token">
               <input id="lock-props-toggle" type="checkbox" />
               <span>Blocca oggetti</span>
+            </label>
+            <label class="toggle-row toggle-compact" title="Mostra o nascondi le etichette con i nomi sotto ai token">
+              <input id="show-token-names-toggle" type="checkbox" checked />
+              <span>Nomi token</span>
             </label>
             <label class="toggle-row toggle-compact" title="Mostra la linea di misurazione anche sullo schermo giocatori">
               <input id="ruler-public-toggle" type="checkbox" checked />
@@ -762,7 +766,7 @@
     </div>
   </div>
 
-  <script src="/static/js/token_icons.js?v=4" defer></script>
-  <script src="/static/js/gm.js?v=4" defer></script>
+  <script src="/static/js/token_icons.js?v=5" defer></script>
+  <script src="/static/js/gm.js?v=5" defer></script>
 </body>
 </html>

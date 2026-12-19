@@ -33,6 +33,7 @@ from app.models import (
     CampaignCreateRequest,
     FearDeltaRequest,
     FearUpdateRequest,
+    MapOptionsUpdateRequest,
     MapScaleUpdateRequest,
     MapUpdateRequest,
     MaskCreateRequest,
@@ -348,6 +349,13 @@ def create_app(
     @application.patch("/api/map/scale")
     async def update_map_scale(payload: MapScaleUpdateRequest) -> dict:
         store.update_map_scale(payload)
+        await ws_manager.broadcast_state(store.state)
+        return {"state": store.state.to_gm_payload()}
+
+    @application.patch("/api/map/options")
+    async def update_map_options(payload: MapOptionsUpdateRequest) -> dict:
+        if payload.show_token_names is not None:
+            store.set_show_token_names(payload.show_token_names)
         await ws_manager.broadcast_state(store.state)
         return {"state": store.state.to_gm_payload()}
 

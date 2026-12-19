@@ -722,3 +722,22 @@ def test_asset_upload_subsection_dedup_and_delete(tmp_path: Path) -> None:
     assert uploaded_prop not in r_del.json()["assets"]["props"]
     assert client.get(f"/assets/props/{uploaded_prop}").status_code == 404
 
+
+def test_show_token_names_toggle_sync_and_persistence(tmp_path: Path) -> None:
+    client, assets_dir, state_file = _make_client(tmp_path)
+
+    with (
+        client,
+        client.websocket_connect("/ws?role=display") as ws_display,
+    ):
+        init = ws_display.receive_json()
+        assert init["state"]["show_token_names"] is True
+
+        r_hide = client.patch("/api/map/options", json={"show_token_names": False})
+        assert r_hide.status_code == 200
+        upd = ws_display.receive_json()
+        assert upd["state"]["show_token_names"] is False
+
+    restored = TestClient(create_app(assets_dir=assets_dir, state_file=state_file)).get("/api/state").json()["state"]
+    assert restored["show_token_names"] is False
+
