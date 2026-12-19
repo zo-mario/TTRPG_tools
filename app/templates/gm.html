@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Daggerheart — Console Master</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=6" />
+  <link rel="stylesheet" href="/static/css/style.css?v=7" />
 </head>
 <body class="gm-body">
   <!-- Barra superiore della Console Master -->
@@ -195,8 +195,23 @@
             <button type="button" id="ruler-clear-btn" class="btn btn-ghost btn-sm is-hidden">
               Pulisci misura
             </button>
-            <button type="button" id="mask-mode-btn" class="btn btn-secondary btn-sm">
-              &#9635; Maschera area
+            <button type="button" id="mask-mode-btn" class="btn btn-secondary btn-sm" title="Disegna un'area mascherata rettangolare trascinando sulla mappa">
+              &#9635; Rettangolo
+            </button>
+            <button type="button" id="mask-poly-mode-btn" class="btn btn-secondary btn-sm" title="Disegna un'area mascherata poligonale spigolosa cliccando i vertici">
+              &#11040; Poligono
+            </button>
+            <select id="mask-toolbar-style-select" class="input input-xs mask-style-select-inline is-hidden" aria-label="Tipo di oscurazione rapido" title="Tipo di oscurazione per la prossima area">
+              <option value="black">Nero pieno</option>
+              <option value="fog">Nebbia</option>
+              <option value="shadow">Fumo / Ombra</option>
+              <option value="arcane">Velo arcano</option>
+            </select>
+            <button type="button" id="mask-poly-finish-btn" class="btn btn-primary btn-sm is-hidden" disabled>
+              &#10003; Chiudi poligono
+            </button>
+            <button type="button" id="mask-poly-undo-btn" class="btn btn-ghost btn-sm is-hidden">
+              &#8617; Annulla punto
             </button>
             <label class="toggle-row toggle-compact" title="Blocca ostacoli e oggetti sulla mappa per non spostarli per sbaglio mentre muovi i token">
               <input id="lock-props-toggle" type="checkbox" />
@@ -248,6 +263,7 @@
             <div id="gm-token-layer" class="token-layer"></div>
             <div id="gm-mask-layer" class="mask-layer gm-mask-layer"></div>
             <div id="gm-mask-draft" class="mask-draft is-hidden"></div>
+            <svg id="gm-mask-poly-draft" class="mask-poly-draft is-hidden" aria-hidden="true"></svg>
             <div id="gm-ruler-layer" class="ruler-layer is-hidden">
               <svg id="gm-ruler-svg" class="ruler-svg"></svg>
               <div id="gm-ruler-label" class="ruler-label"></div>
@@ -661,7 +677,7 @@
               <div>
                 <h3 class="subpanel-title">Aree mascherate ai giocatori (<span id="mask-count">0</span>)</h3>
                 <p class="panel-subtitle">
-                  Attiva <strong>&#9635; Maschera area</strong> nella barra sopra e trascina un rettangolo sulla mappa per coprire una stanza. Sul monitor giocatori apparirà completamente oscurata (inclusi nemici e oggetti al suo interno).
+                  Usa <strong>&#9635; Rettangolo</strong> (trascina) oppure <strong>&#11040; Poligono</strong> (clicca i vertici e chiudi sul primo punto, con doppio clic o Invio) per oscurare stanze o corridoi con <em>Nero pieno</em>, <em>Nebbia</em>, <em>Fumo / Ombra</em> o <em>Velo arcano</em>.
                 </p>
               </div>
               <div class="map-toolbar-group">
@@ -673,7 +689,14 @@
 
             <div class="inline-form">
               <label for="mask-next-name-input" class="sr-only">Nome prossima area</label>
-              <input id="mask-next-name-input" type="text" maxlength="40" class="input" placeholder="Nome per la prossima area disegnata (es. Stanza Nord, Sala Tesoro)..." />
+              <input id="mask-next-name-input" type="text" maxlength="40" class="input" placeholder="Nome per la prossima area (es. Stanza Nord, Corridoio)..." />
+              <label for="mask-style-select" class="sr-only">Tipo di oscurazione</label>
+              <select id="mask-style-select" class="input mask-style-select-inline" title="Stile di oscurazione per le nuove aree">
+                <option value="black">Nero pieno</option>
+                <option value="fog">Nebbia</option>
+                <option value="shadow">Fumo / Ombra</option>
+                <option value="arcane">Velo arcano</option>
+              </select>
               <button type="button" id="mask-full-map-btn" class="btn btn-secondary btn-sm">Copri intera mappa</button>
             </div>
 
@@ -786,7 +809,7 @@
     </div>
   </div>
 
-  <script src="/static/js/token_icons.js?v=6" defer></script>
+  <script src="/static/js/token_icons.js?v=7" defer></script>
   <script src="/static/js/gm.js?v=7" defer></script>
 </body>
 </html>

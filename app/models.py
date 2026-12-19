@@ -10,9 +10,11 @@ TokenKind = Literal["pg", "enemy"]
 DistanceUnit = Literal["ft", "m", "sq"]
 PropCategory = Literal["obstacle", "interactive"]
 PropShape = Literal["rect", "circle"]
+MaskStyle = Literal["black", "fog", "shadow", "arcane"]
 
 MAX_TOKEN_STATUSES = 10
 MAX_STATUS_LENGTH = 24
+MAX_MASK_POINTS = 40
 FEET_PER_METER = 3.28084
 FEET_PER_SQUARE = 5.0
 
@@ -74,6 +76,36 @@ def _validate_prop_kind(value: str) -> str:
     if normalized not in ALLOWED_PROP_KINDS:
         raise ValueError(f"Tipo oggetto/ostacolo non valido: '{value}'.")
     return normalized
+
+
+def _clean_mask_points(values: list[list[float]]) -> list[list[float]]:
+    """Valida i vertici normalizzati (0.0-1.0) di un'area mascherata poligonale spigolosa."""
+    if not values:
+        return []
+    if len(values) < 3 or len(values) > MAX_MASK_POINTS:
+        raise ValueError(f"Un poligono mascherato deve avere tra 3 e {MAX_MASK_POINTS} vertici.")
+    cleaned: list[list[float]] = []
+    for pt in values:
+        if not isinstance(pt, (list, tuple)) or len(pt) != 2:
+            raise ValueError("Ogni vertice del poligono deve contenere esattamente [x, y].")
+        px, py = float(pt[0]), float(pt[1])
+        if not (0.0 <= px <= 1.0 and 0.0 <= py <= 1.0):
+            raise ValueError("Le coordinate dei vertici devono essere comprese tra 0.0 e 1.0.")
+        cleaned.append([round(px, 4), round(py, 4)])
+    return cleaned
+
+
+def mask_bbox_from_points(points: list[list[float]]) -> tuple[float, float, float, float]:
+    """Calcola il rettangolo contenitore (x, y, w, h) da un poligono valido."""
+    xs = [p[0] for p in points]
+    ys = [p[1] for p in points]
+    min_x, max_x = min(xs), max(xs)
+    min_y, max_y = min(ys), max(ys)
+    w = round(max_x - min_x, 4)
+    h = round(max_y - min_y, 4)
+    if w < 0.01 or h < 0.01:
+        raise ValueError("L'area poligonale disegnata è troppo piccola.")
+    return round(min_x, 4), round(min_y, 4), w, h
 
 
 def _clean_statuses(values: list[str]) -> list[str]:
@@ -197,7 +229,7 @@ class MapProp(BaseModel):
 
 
 class MapMask(BaseModel):
-    """Area rettangolare opaca per nascondere zone/stanze ancora non rivelate ai giocatori."""
+    """Area oscurata (rettangolare o poligonale spigolosa) per coprire zone ai giocatori."""
 
     id: str
     name: str = Field(min_length=1, max_length=40)
@@ -205,7 +237,14 @@ class MapMask(BaseModel):
     y: float = Field(ge=0.0, le=1.0)
     w: float = Field(ge=0.01, le=1.0)
     h: float = Field(ge=0.01, le=1.0)
+    style: MaskStyle = "black"
+    points: list[list[float]] = Field(default_factory=list)
     revealed: bool = False
+
+    @field_validator("points")
+    @classmethod
+    def validate_points(cls, value: list[list[float]]) -> list[list[float]]:
+        return _clean_mask_points(value)
 
 
 class MapRuler(BaseModel):
@@ -489,11 +528,26 @@ class PropUpdateRequest(BaseModel):
 
 class MaskCreateRequest(BaseModel):
     name: str = Field(default="Area coperta", min_length=1, max_length=40)
-    x: float = Field(ge=0.0, le=1.0)
-    y: float = Field(ge=0.0, le=1.0)
-    w: float = Field(ge=0.01, le=1.0)
-    h: float = Field(ge=0.01, le=1.0)
+    x: float | None = Field(default=None, ge=0.0, le=1.0)
+    y: float | None = Field(default=None, ge=0.0, le=1.0)
+    w: float | None = Field(default=None, ge=0.01, le=1.0)
+    h: float | None = Field(default=None, ge=0.01, le=1.0)
+    style: MaskStyle = "black"
+    points: list[list[float]] = Field(default_factory=list)
     revealed: bool = False
+
+    @field_validator("points")
+    @classmethod
+    def validate_points(cls, value: list[list[float]]) -> list[list[float]]:
+        return _clean_mask_points(value)
+
+    @model_validator(mode="after")
+    def validate_geometry(self) -> "MaskCreateRequest":
+        if self.points:
+            self.x, self.y, self.w, self.h = mask_bbox_from_points(self.points)
+        elif any(v is None for v in (self.x, self.y, self.w, self.h)):
+            raise ValueError("Specifica (x, y, w, h) oppure almeno 3 vertici in 'points'.")
+        return self
 
 
 class MaskUpdateRequest(BaseModel):
@@ -502,7 +556,19 @@ class MaskUpdateRequest(BaseModel):
     y: float | None = Field(default=None, ge=0.0, le=1.0)
     w: float | None = Field(default=None, ge=0.01, le=1.0)
     h: float | None = Field(default=None, ge=0.01, le=1.0)
+    style: MaskStyle | None = None
+    points: list[list[float]] | None = None
     revealed: bool | None = None
+
+    @field_validator("points")
+    @classmethod
+    def validate_points(cls, value: list[list[float]] | None) -> list[list[float]] | None:
+        if value is None:
+            return None
+        cleaned = _clean_mask_points(value)
+        if cleaned:
+            mask_bbox_from_points(cleaned)
+        return cleaned
 
 
 class AssetSectionCreateRequest(BaseModel):

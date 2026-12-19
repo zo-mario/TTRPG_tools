@@ -328,12 +328,113 @@
     return luminance < 0.45 ? "#f8fafc" : "#090b10";
   }
 
+  const SVG_NS = "http://www.w3.org/2000/svg";
+
+  const MASK_STYLES = [
+    { id: "black", label: "Nero pieno" },
+    { id: "fog", label: "Nebbia" },
+    { id: "shadow", label: "Fumo / Ombra" },
+    { id: "arcane", label: "Velo arcano" },
+  ];
+
+  const MASK_STYLE_MAP = new Map(MASK_STYLES.map((item) => [item.id, item.label]));
+
+  function getMaskStyleLabel(styleId) {
+    return MASK_STYLE_MAP.get(styleId) || "Nero pieno";
+  }
+
+  /**
+   * Costruisce l'elemento DOM di un'area mascherata (rettangolare o poligonale spigolosa).
+   * Condiviso tra Schermo Giocatori (/display), mappa GM e anteprima live GM.
+   */
+  function buildMaskElement(mask, interactive = false) {
+    const styleId = MASK_STYLE_MAP.has(mask.style) ? mask.style : "black";
+    const hasPoly = Array.isArray(mask.points) && mask.points.length >= 3;
+
+    const x = Number(mask.x) || 0;
+    const y = Number(mask.y) || 0;
+    const w = Math.max(0.01, Number(mask.w) || 0.01);
+    const h = Math.max(0.01, Number(mask.h) || 0.01);
+
+    const el = document.createElement("div");
+    el.className = `map-mask mask-style-${styleId}`;
+    if (hasPoly) {
+      el.classList.add("is-polygon");
+    }
+    if (interactive && mask.revealed) {
+      el.classList.add("is-revealed");
+    }
+    el.style.left = `${x * 100}%`;
+    el.style.top = `${y * 100}%`;
+    el.style.width = `${w * 100}%`;
+    el.style.height = `${h * 100}%`;
+
+    const fillEl = document.createElement("div");
+    fillEl.className = "map-mask-fill";
+
+    let relPts = [
+      [0, 0],
+      [100, 0],
+      [100, 100],
+      [0, 100],
+    ];
+    let badgeX = 50;
+    let badgeY = 50;
+
+    if (hasPoly) {
+      relPts = mask.points.map(([px, py]) => [
+        Math.max(0, Math.min(100, ((px - x) / w) * 100)),
+        Math.max(0, Math.min(100, ((py - y) / h) * 100)),
+      ]);
+      const polyCss = relPts.map(([rx, ry]) => `${rx.toFixed(2)}% ${ry.toFixed(2)}%`).join(", ");
+      fillEl.style.clipPath = `polygon(${polyCss})`;
+
+      // Posiziona l'etichetta GM al baricentro dei vertici (non tagliata dal clip-path)
+      const sumX = relPts.reduce((acc, pt) => acc + pt[0], 0);
+      const sumY = relPts.reduce((acc, pt) => acc + pt[1], 0);
+      badgeX = Math.max(14, Math.min(86, sumX / relPts.length));
+      badgeY = Math.max(14, Math.min(86, sumY / relPts.length));
+    }
+
+    el.appendChild(fillEl);
+
+    if (interactive) {
+      const svg = document.createElementNS(SVG_NS, "svg");
+      svg.setAttribute("class", "map-mask-outline");
+      svg.setAttribute("viewBox", "0 0 100 100");
+      svg.setAttribute("preserveAspectRatio", "none");
+      svg.setAttribute("aria-hidden", "true");
+
+      const poly = document.createElementNS(SVG_NS, "polygon");
+      poly.setAttribute(
+        "points",
+        relPts.map(([rx, ry]) => `${rx.toFixed(2)},${ry.toFixed(2)}`).join(" "),
+      );
+      poly.setAttribute("vector-effect", "non-scaling-stroke");
+      svg.appendChild(poly);
+      el.appendChild(svg);
+
+      const badge = document.createElement("span");
+      badge.className = "mask-gm-badge";
+      badge.style.left = `${badgeX.toFixed(1)}%`;
+      badge.style.top = `${badgeY.toFixed(1)}%`;
+      const styleNote = styleId !== "black" ? ` · ${getMaskStyleLabel(styleId)}` : "";
+      badge.textContent = `${mask.revealed ? "Rivelata" : "Coperto"} · ${mask.name}${styleNote}`;
+      el.appendChild(badge);
+    }
+
+    return el;
+  }
+
   global.TOKEN_ICON_CATALOG = TOKEN_ICON_CATALOG;
   global.PROP_CATALOG = PROP_CATALOG;
+  global.MASK_STYLES = MASK_STYLES;
   global.createTokenIconSvg = createTokenIconSvg;
   global.createPropIconSvg = createPropIconSvg;
   global.getPropPreset = getPropPreset;
   global.getPropStateText = getPropStateText;
+  global.getMaskStyleLabel = getMaskStyleLabel;
+  global.buildMaskElement = buildMaskElement;
   global.buildAssetUrl = buildAssetUrl;
   global.getAssetSection = getAssetSection;
   global.getAssetBasename = getAssetBasename;

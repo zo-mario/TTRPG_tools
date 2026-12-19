@@ -24,6 +24,7 @@ from app.models import (
     TokenCreateRequest,
     TokenUpdateRequest,
     ViewMode,
+    mask_bbox_from_points,
 )
 
 logger = logging.getLogger(__name__)
@@ -346,10 +347,15 @@ class StateStore:
     # --- Aree mascherate / oscurate ai giocatori (MapMask) ---
 
     def add_mask(self, payload: MaskCreateRequest) -> MapMask:
-        x = max(0.0, min(0.99, round(payload.x, 4)))
-        y = max(0.0, min(0.99, round(payload.y, 4)))
-        w = max(0.01, min(1.0 - x, round(payload.w, 4)))
-        h = max(0.01, min(1.0 - y, round(payload.h, 4)))
+        if payload.points:
+            x, y, w, h = mask_bbox_from_points(payload.points)
+            points = payload.points
+        else:
+            x = max(0.0, min(0.99, round(payload.x or 0.0, 4)))
+            y = max(0.0, min(0.99, round(payload.y or 0.0, 4)))
+            w = max(0.01, min(1.0 - x, round(payload.w or 0.01, 4)))
+            h = max(0.01, min(1.0 - y, round(payload.h or 0.01, 4)))
+            points = []
         mask = MapMask(
             id=uuid4().hex[:10],
             name=payload.name.strip(),
@@ -357,6 +363,8 @@ class StateStore:
             y=y,
             w=w,
             h=h,
+            style=payload.style,
+            points=points,
             revealed=payload.revealed,
         )
         self._state.masks.append(mask)
@@ -370,14 +378,21 @@ class StateStore:
 
         if payload.name is not None:
             mask.name = payload.name.strip()
-        if payload.x is not None:
-            mask.x = round(payload.x, 4)
-        if payload.y is not None:
-            mask.y = round(payload.y, 4)
-        if payload.w is not None:
-            mask.w = max(0.01, min(1.0 - mask.x, round(payload.w, 4)))
-        if payload.h is not None:
-            mask.h = max(0.01, min(1.0 - mask.y, round(payload.h, 4)))
+        if payload.style is not None:
+            mask.style = payload.style
+        if payload.points is not None:
+            mask.points = payload.points
+            if payload.points:
+                mask.x, mask.y, mask.w, mask.h = mask_bbox_from_points(payload.points)
+        if not (payload.points and len(payload.points) >= 3):
+            if payload.x is not None:
+                mask.x = round(payload.x, 4)
+            if payload.y is not None:
+                mask.y = round(payload.y, 4)
+            if payload.w is not None:
+                mask.w = max(0.01, min(1.0 - mask.x, round(payload.w, 4)))
+            if payload.h is not None:
+                mask.h = max(0.01, min(1.0 - mask.y, round(payload.h, 4)))
         if payload.revealed is not None:
             mask.revealed = payload.revealed
 

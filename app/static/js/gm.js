@@ -40,6 +40,10 @@ const mapHintTextEl = document.getElementById("map-hint-text");
 const rulerModeBtnEl = document.getElementById("ruler-mode-btn");
 const rulerClearBtnEl = document.getElementById("ruler-clear-btn");
 const maskModeBtnEl = document.getElementById("mask-mode-btn");
+const maskPolyModeBtnEl = document.getElementById("mask-poly-mode-btn");
+const maskToolbarStyleSelectEl = document.getElementById("mask-toolbar-style-select");
+const maskPolyFinishBtnEl = document.getElementById("mask-poly-finish-btn");
+const maskPolyUndoBtnEl = document.getElementById("mask-poly-undo-btn");
 const lockPropsToggleEl = document.getElementById("lock-props-toggle");
 const showTokenNamesToggleEl = document.getElementById("show-token-names-toggle");
 const rulerPublicToggleEl = document.getElementById("ruler-public-toggle");
@@ -53,6 +57,7 @@ const gmPropLayerEl = document.getElementById("gm-prop-layer");
 const gmTokenLayerEl = document.getElementById("gm-token-layer");
 const gmMaskLayerEl = document.getElementById("gm-mask-layer");
 const gmMaskDraftEl = document.getElementById("gm-mask-draft");
+const gmMaskPolyDraftEl = document.getElementById("gm-mask-poly-draft");
 const gmRulerLayerEl = document.getElementById("gm-ruler-layer");
 const gmRulerSvgEl = document.getElementById("gm-ruler-svg");
 const gmRulerLabelEl = document.getElementById("gm-ruler-label");
@@ -134,6 +139,7 @@ const propCountEl = document.getElementById("prop-count");
 const maskCountEl = document.getElementById("mask-count");
 const maskListEl = document.getElementById("mask-list");
 const maskNextNameInputEl = document.getElementById("mask-next-name-input");
+const maskStyleSelectEl = document.getElementById("mask-style-select");
 
 // --- Campagne e Scenari ---
 const campaignCreateFormEl = document.getElementById("campaign-create-form");
@@ -203,8 +209,12 @@ let draggingToken = null;
 let draggingProp = null;
 let rulerToolActive = false;
 let maskToolActive = false;
+let maskPolyToolActive = false;
 let measuringState = null;
 let maskingDraft = null;
+let maskPolyPoints = [];
+let maskPolyHover = null;
+let selectedMaskStyle = "black";
 
 let playerDisplayWindow = null;
 let gmSocket = null;
@@ -1271,7 +1281,7 @@ function buildPropElement(prop, interactive) {
 
 function attachPropDragHandlers(el, propId) {
   el.addEventListener("pointerdown", (event) => {
-    if (rulerToolActive || maskToolActive || lockPropsToggleEl.checked) {
+    if (rulerToolActive || maskToolActive || maskPolyToolActive || lockPropsToggleEl.checked) {
       return;
     }
     event.stopPropagation();
@@ -1558,7 +1568,7 @@ function buildTokenElement(token, interactive) {
 
 function attachTokenDragHandlers(el, tokenId) {
   el.addEventListener("pointerdown", (event) => {
-    if (rulerToolActive || maskToolActive) return;
+    if (rulerToolActive || maskToolActive || maskPolyToolActive) return;
 
     event.stopPropagation();
     event.preventDefault();
@@ -1844,19 +1854,7 @@ function renderTokenList(tokens) {
 function renderGmMasks(masks) {
   gmMaskLayerEl.innerHTML = "";
   masks.forEach((mask) => {
-    const el = document.createElement("div");
-    el.className = "map-mask";
-    el.classList.toggle("is-revealed", mask.revealed);
-    el.style.left = `${mask.x * 100}%`;
-    el.style.top = `${mask.y * 100}%`;
-    el.style.width = `${mask.w * 100}%`;
-    el.style.height = `${mask.h * 100}%`;
-
-    const badge = document.createElement("span");
-    badge.className = "mask-gm-badge";
-    badge.textContent = `${mask.revealed ? "Rivelata" : "Coperto"} · ${mask.name}`;
-    el.appendChild(badge);
-    gmMaskLayerEl.appendChild(el);
+    gmMaskLayerEl.appendChild(window.buildMaskElement(mask, true));
   });
 }
 
@@ -1868,7 +1866,7 @@ function renderMaskList(masks) {
   if (masks.length === 0) {
     const empty = document.createElement("p");
     empty.className = "empty-hint";
-    empty.textContent = "Nessuna area mascherata. Clicca 'Maschera area' sopra la mappa e trascina un rettangolo sulla stanza da coprire.";
+    empty.textContent = "Nessuna area mascherata. Usa 'Rettangolo' o 'Poligono' sopra la mappa per oscurare stanze o corridoi.";
     maskListEl.appendChild(empty);
     return;
   }
@@ -1877,15 +1875,33 @@ function renderMaskList(masks) {
     const row = document.createElement("div");
     row.className = "token-row";
 
+    const isPoly = Array.isArray(mask.points) && mask.points.length >= 3;
+    const shapeLabel = isPoly ? `Poligono (${mask.points.length} vertici)` : "Rettangolo";
     const info = document.createElement("div");
     info.className = "token-row-text";
     info.innerHTML = `
       <span class="token-row-name">${mask.name}</span>
-      <span class="item-meta-line">${mask.revealed ? "Visibile ai giocatori" : "Completamente oscurata ai giocatori"}</span>
+      <span class="item-meta-line">${shapeLabel} · ${mask.revealed ? "Visibile ai giocatori" : "Oscurata ai giocatori"}</span>
     `;
 
     const actions = document.createElement("div");
     actions.className = "token-row-actions";
+
+    const styleSelect = document.createElement("select");
+    styleSelect.className = "input input-xs mask-style-select-inline";
+    styleSelect.title = "Cambia stile di oscurazione per questa area";
+    (window.MASK_STYLES || []).forEach((st) => {
+      const opt = document.createElement("option");
+      opt.value = st.id;
+      opt.textContent = st.label;
+      styleSelect.appendChild(opt);
+    });
+    styleSelect.value = mask.style || "black";
+    styleSelect.addEventListener("change", () => {
+      sendApi(`/api/masks/${encodeURIComponent(mask.id)}`, "PATCH", {
+        style: styleSelect.value,
+      });
+    });
 
     const toggleBtn = document.createElement("button");
     toggleBtn.type = "button";
@@ -1905,7 +1921,7 @@ function renderMaskList(masks) {
       sendApi(`/api/masks/${encodeURIComponent(mask.id)}`, "DELETE");
     });
 
-    actions.append(toggleBtn, delBtn);
+    actions.append(styleSelect, toggleBtn, delBtn);
     row.append(info, actions);
     maskListEl.appendChild(row);
   });
@@ -2040,13 +2056,7 @@ function renderPlayerPreview(state) {
   (state.masks || [])
     .filter((mask) => !mask.revealed)
     .forEach((mask) => {
-      const el = document.createElement("div");
-      el.className = "map-mask";
-      el.style.left = `${mask.x * 100}%`;
-      el.style.top = `${mask.y * 100}%`;
-      el.style.width = `${mask.w * 100}%`;
-      el.style.height = `${mask.h * 100}%`;
-      previewMaskLayerEl.appendChild(el);
+      previewMaskLayerEl.appendChild(window.buildMaskElement(mask, false));
     });
 
   if (state.ruler && state.ruler.visible_to_players) {
@@ -2274,29 +2284,195 @@ sizeButtons.forEach((btn) => {
    Strumenti Mappa: Righello, Disegno Aree Mascherate e Blocco Oggetti
    -------------------------------------------------------------------------- */
 
-function updateMapToolModes(nextRuler, nextMask) {
+function syncSelectedMaskStyle(nextStyle) {
+  selectedMaskStyle = nextStyle || "black";
+  if (maskStyleSelectEl) maskStyleSelectEl.value = selectedMaskStyle;
+  if (maskToolbarStyleSelectEl) maskToolbarStyleSelectEl.value = selectedMaskStyle;
+}
+
+function clearMaskPolyDraft() {
+  maskPolyPoints = [];
+  maskPolyHover = null;
+  gmMaskPolyDraftEl.innerHTML = "";
+  gmMaskPolyDraftEl.classList.add("is-hidden");
+  updateMaskPolyControls();
+}
+
+function updateMaskPolyControls() {
+  const showDraftActions = maskPolyToolActive && maskPolyPoints.length > 0;
+  maskPolyFinishBtnEl.classList.toggle("is-hidden", !showDraftActions);
+  maskPolyUndoBtnEl.classList.toggle("is-hidden", !showDraftActions);
+  maskPolyFinishBtnEl.disabled = maskPolyPoints.length < 3;
+}
+
+function isNearFirstPolyPoint(nx, ny, rect) {
+  if (maskPolyPoints.length < 3) return false;
+  const [fx, fy] = maskPolyPoints[0];
+  const distPx = Math.hypot((nx - fx) * rect.width, (ny - fy) * rect.height);
+  return distPx <= 14;
+}
+
+function renderMaskPolyDraft() {
+  const width = gmMapFrameEl.clientWidth;
+  const height = gmMapFrameEl.clientHeight;
+  if (!maskPolyToolActive || maskPolyPoints.length === 0 || width <= 0 || height <= 0) {
+    gmMaskPolyDraftEl.innerHTML = "";
+    gmMaskPolyDraftEl.classList.add("is-hidden");
+    updateMaskPolyControls();
+    return;
+  }
+
+  gmMaskPolyDraftEl.classList.remove("is-hidden");
+  gmMaskPolyDraftEl.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  gmMaskPolyDraftEl.innerHTML = "";
+
+  const pxPts = maskPolyPoints.map(([px, py]) => [px * width, py * height]);
+  const previewPts = maskPolyHover
+    ? [...pxPts, [maskPolyHover[0] * width, maskPolyHover[1] * height]]
+    : pxPts;
+
+  // Riempimento semitrasparente del poligono in corso
+  if (previewPts.length >= 3) {
+    const polyFill = document.createElementNS(SVG_NS, "polygon");
+    polyFill.setAttribute("points", previewPts.map(([x, y]) => `${x},${y}`).join(" "));
+    polyFill.setAttribute("fill", "rgba(76, 139, 245, 0.24)");
+    polyFill.setAttribute("stroke", "none");
+    gmMaskPolyDraftEl.appendChild(polyFill);
+  }
+
+  // Lati già confermati (linee dritte spigolose)
+  if (pxPts.length >= 2) {
+    const polyline = document.createElementNS(SVG_NS, "polyline");
+    polyline.setAttribute("points", pxPts.map(([x, y]) => `${x},${y}`).join(" "));
+    polyline.setAttribute("fill", "none");
+    polyline.setAttribute("stroke", "#4c8bf5");
+    polyline.setAttribute("stroke-width", "2.5");
+    polyline.setAttribute("stroke-linejoin", "miter");
+    gmMaskPolyDraftEl.appendChild(polyline);
+  }
+
+  // Linea tratteggiata live dall'ultimo vertice al cursore
+  if (maskPolyHover) {
+    const last = pxPts[pxPts.length - 1];
+    const hx = maskPolyHover[0] * width;
+    const hy = maskPolyHover[1] * height;
+    const rubber = document.createElementNS(SVG_NS, "line");
+    rubber.setAttribute("x1", String(last[0]));
+    rubber.setAttribute("y1", String(last[1]));
+    rubber.setAttribute("x2", String(hx));
+    rubber.setAttribute("y2", String(hy));
+    rubber.setAttribute("stroke", "#93c5fd");
+    rubber.setAttribute("stroke-width", "2");
+    rubber.setAttribute("stroke-dasharray", "6 4");
+    gmMaskPolyDraftEl.appendChild(rubber);
+  }
+
+  // Vertici piazzati (il primo vertice si evidenzia in verde quando puoi chiudere il poligono)
+  const snapClose =
+    maskPolyHover && isNearFirstPolyPoint(maskPolyHover[0], maskPolyHover[1], { width, height });
+
+  pxPts.forEach(([x, y], index) => {
+    const dot = document.createElementNS(SVG_NS, "circle");
+    dot.setAttribute("cx", String(x));
+    dot.setAttribute("cy", String(y));
+    const isFirst = index === 0;
+    dot.setAttribute("r", isFirst && snapClose ? "8" : isFirst ? "6" : "4.5");
+    dot.setAttribute("fill", isFirst && maskPolyPoints.length >= 3 ? "#22c55e" : "#4c8bf5");
+    dot.setAttribute("stroke", "#090b10");
+    dot.setAttribute("stroke-width", "2");
+    gmMaskPolyDraftEl.appendChild(dot);
+  });
+
+  updateMaskPolyControls();
+}
+
+function commitMaskPolygon() {
+  if (maskPolyPoints.length < 3) return;
+  const xs = maskPolyPoints.map((p) => p[0]);
+  const ys = maskPolyPoints.map((p) => p[1]);
+  const w = Math.max(...xs) - Math.min(...xs);
+  const h = Math.max(...ys) - Math.min(...ys);
+  const pointsPayload = maskPolyPoints.map(([px, py]) => [
+    Number(px.toFixed(4)),
+    Number(py.toFixed(4)),
+  ]);
+  clearMaskPolyDraft();
+
+  if (w >= 0.01 && h >= 0.01) {
+    const nextNum = ((currentState && currentState.masks) || []).length + 1;
+    const name = maskNextNameInputEl.value.trim() || `Area ${nextNum}`;
+    maskNextNameInputEl.value = "";
+    sendApi("/api/masks", "POST", {
+      name,
+      style: selectedMaskStyle,
+      points: pointsPayload,
+      revealed: false,
+    });
+  }
+}
+
+function updateMapToolModes(nextRuler, nextMask, nextMaskPoly = false) {
   rulerToolActive = nextRuler;
   maskToolActive = nextMask;
+  maskPolyToolActive = nextMaskPoly;
 
+  if (!maskPolyToolActive) {
+    clearMaskPolyDraft();
+  }
+  if (!maskToolActive) {
+    maskingDraft = null;
+    gmMaskDraftEl.classList.add("is-hidden");
+  }
+
+  const anyMaskTool = maskToolActive || maskPolyToolActive;
   rulerModeBtnEl.classList.toggle("is-active", rulerToolActive);
   maskModeBtnEl.classList.toggle("is-active", maskToolActive);
+  maskPolyModeBtnEl.classList.toggle("is-active", maskPolyToolActive);
+  maskToolbarStyleSelectEl.classList.toggle("is-hidden", !anyMaskTool);
   gmMapStageEl.classList.toggle("is-measuring", rulerToolActive);
-  gmMapStageEl.classList.toggle("is-masking", maskToolActive);
+  gmMapStageEl.classList.toggle("is-masking", anyMaskTool);
 
   if (rulerToolActive) {
     mapHintTextEl.textContent = "Strumento Misura attivo: trascina da un punto all'altro della mappa (ESC per pulire).";
   } else if (maskToolActive) {
-    mapHintTextEl.textContent = "Strumento Maschera attivo: premi e trascina un rettangolo sulla mappa per coprire un'area ai giocatori (ESC per uscire).";
+    mapHintTextEl.textContent = `Maschera Rettangolo (${window.getMaskStyleLabel(selectedMaskStyle)}): premi e trascina sulla mappa per coprire un'area (ESC per uscire).`;
+  } else if (maskPolyToolActive) {
+    mapHintTextEl.textContent = `Maschera Poligono (${window.getMaskStyleLabel(selectedMaskStyle)}): clicca per piazzare ogni spigolo, clicca sul punto verde iniziale (o doppio clic / Invio) per chiudere, tasto destro o Backspace per annullare l'ultimo punto.`;
   } else {
-    mapHintTextEl.textContent = "Trascina token e oggetti sulla mappa, usa il righello per le distanze o disegna aree mascherate per coprire stanze segrete.";
+    mapHintTextEl.textContent = "Trascina token e oggetti sulla mappa, usa il righello per le distanze o disegna aree mascherate (rettangolari o poligonali).";
   }
+  updateMaskPolyControls();
 }
 
-rulerModeBtnEl.addEventListener("click", () => updateMapToolModes(!rulerToolActive, false));
+rulerModeBtnEl.addEventListener("click", () => updateMapToolModes(!rulerToolActive, false, false));
 maskModeBtnEl.addEventListener("click", () => {
   const next = !maskToolActive;
-  updateMapToolModes(false, next);
+  updateMapToolModes(false, next, false);
   if (next) activateCombatSubtab("masks");
+});
+maskPolyModeBtnEl.addEventListener("click", () => {
+  const next = !maskPolyToolActive;
+  updateMapToolModes(false, false, next);
+  if (next) activateCombatSubtab("masks");
+});
+maskStyleSelectEl.addEventListener("change", () => {
+  syncSelectedMaskStyle(maskStyleSelectEl.value);
+  if (maskToolActive || maskPolyToolActive) {
+    updateMapToolModes(rulerToolActive, maskToolActive, maskPolyToolActive);
+  }
+});
+maskToolbarStyleSelectEl.addEventListener("change", () => {
+  syncSelectedMaskStyle(maskToolbarStyleSelectEl.value);
+  if (maskToolActive || maskPolyToolActive) {
+    updateMapToolModes(rulerToolActive, maskToolActive, maskPolyToolActive);
+  }
+});
+maskPolyFinishBtnEl.addEventListener("click", () => commitMaskPolygon());
+maskPolyUndoBtnEl.addEventListener("click", () => {
+  if (maskPolyPoints.length > 0) {
+    maskPolyPoints.pop();
+    renderMaskPolyDraft();
+  }
 });
 
 lockPropsToggleEl.addEventListener("change", () => {
@@ -2332,9 +2508,10 @@ mapSelectEl.addEventListener("change", () => {
   sendApi("/api/map", "PUT", { combat_map: mapSelectEl.value || null });
 });
 
-// Interazione pointer su cornice mappa: righello oppure disegno rettangolo maschera
+// Interazione pointer su cornice mappa: righello, rettangolo maschera o poligono spigoloso
 gmMapFrameEl.addEventListener("pointerdown", (event) => {
-  if (!rulerToolActive && !maskToolActive) return;
+  if (!rulerToolActive && !maskToolActive && !maskPolyToolActive) return;
+  if (event.button !== 0) return;
   event.preventDefault();
 
   const rect = gmMapFrameEl.getBoundingClientRect();
@@ -2342,6 +2519,28 @@ gmMapFrameEl.addEventListener("pointerdown", (event) => {
 
   const x1 = clamp01((event.clientX - rect.left) / rect.width);
   const y1 = clamp01((event.clientY - rect.top) / rect.height);
+
+  if (maskPolyToolActive) {
+    // Clic vicino al primo vertice -> chiude subito il poligono
+    if (isNearFirstPolyPoint(x1, y1, rect)) {
+      commitMaskPolygon();
+      return;
+    }
+    // Evita di duplicare lo stesso punto durante un doppio clic
+    if (maskPolyPoints.length > 0) {
+      const [lx, ly] = maskPolyPoints[maskPolyPoints.length - 1];
+      if (Math.hypot((x1 - lx) * rect.width, (y1 - ly) * rect.height) < 6) {
+        return;
+      }
+    }
+    if (maskPolyPoints.length < 40) {
+      maskPolyPoints.push([Number(x1.toFixed(4)), Number(y1.toFixed(4))]);
+      maskPolyHover = [x1, y1];
+      renderMaskPolyDraft();
+    }
+    return;
+  }
+
   gmMapFrameEl.setPointerCapture(event.pointerId);
 
   if (rulerToolActive) {
@@ -2352,6 +2551,19 @@ gmMapFrameEl.addEventListener("pointerdown", (event) => {
     gmMaskDraftEl.classList.remove("is-hidden");
     updateMaskDraftRect();
   }
+});
+
+gmMapFrameEl.addEventListener("dblclick", (event) => {
+  if (!maskPolyToolActive || maskPolyPoints.length < 3) return;
+  event.preventDefault();
+  commitMaskPolygon();
+});
+
+gmMapFrameEl.addEventListener("contextmenu", (event) => {
+  if (!maskPolyToolActive || maskPolyPoints.length === 0) return;
+  event.preventDefault();
+  maskPolyPoints.pop();
+  renderMaskPolyDraft();
 });
 
 function updateMaskDraftRect() {
@@ -2367,7 +2579,7 @@ function updateMaskDraftRect() {
 }
 
 gmMapFrameEl.addEventListener("pointermove", (event) => {
-  if (!measuringState && !maskingDraft) return;
+  if (!measuringState && !maskingDraft && !(maskPolyToolActive && maskPolyPoints.length > 0)) return;
   const rect = gmMapFrameEl.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return;
 
@@ -2395,6 +2607,9 @@ gmMapFrameEl.addEventListener("pointermove", (event) => {
     maskingDraft.x2 = nx;
     maskingDraft.y2 = ny;
     updateMaskDraftRect();
+  } else if (maskPolyToolActive && maskPolyPoints.length > 0) {
+    maskPolyHover = [nx, ny];
+    renderMaskPolyDraft();
   }
 });
 
@@ -2436,6 +2651,7 @@ function finishMapPointerTool() {
         y: Number(y.toFixed(4)),
         w: Number(w.toFixed(4)),
         h: Number(h.toFixed(4)),
+        style: selectedMaskStyle,
         revealed: false,
       });
     }
@@ -2446,17 +2662,34 @@ gmMapFrameEl.addEventListener("pointerup", finishMapPointerTool);
 gmMapFrameEl.addEventListener("pointercancel", finishMapPointerTool);
 
 window.addEventListener("keydown", (event) => {
+  const isTyping =
+    document.activeElement &&
+    ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName);
+
+  if (event.key === "Enter" && !isTyping && maskPolyToolActive && maskPolyPoints.length >= 3) {
+    event.preventDefault();
+    commitMaskPolygon();
+    return;
+  }
+  if (event.key === "Backspace" && !isTyping && maskPolyToolActive && maskPolyPoints.length > 0) {
+    event.preventDefault();
+    maskPolyPoints.pop();
+    renderMaskPolyDraft();
+    return;
+  }
   if (event.key !== "Escape") return;
-  if (currentState && currentState.ruler) {
+  if (maskPolyToolActive && maskPolyPoints.length > 0) {
+    clearMaskPolyDraft();
+  } else if (currentState && currentState.ruler) {
     streamRulerMove(null);
-  } else if (rulerToolActive || maskToolActive) {
-    updateMapToolModes(false, false);
+  } else if (rulerToolActive || maskToolActive || maskPolyToolActive) {
+    updateMapToolModes(false, false, false);
   }
 });
 
 // Clic sulla mappa per spostare rapidamente il token selezionato
 gmMapFrameEl.addEventListener("click", (event) => {
-  if (rulerToolActive || maskToolActive || !selectedTokenId || draggingToken || draggingProp) return;
+  if (rulerToolActive || maskToolActive || maskPolyToolActive || !selectedTokenId || draggingToken || draggingProp) return;
   if (event.target.closest(".map-token") || event.target.closest(".map-prop")) return;
 
   const rect = gmMapFrameEl.getBoundingClientRect();
@@ -2705,7 +2938,15 @@ document.getElementById("mask-clear-all-btn").addEventListener("click", () => {
 document.getElementById("mask-full-map-btn").addEventListener("click", () => {
   const name = maskNextNameInputEl.value.trim() || "Intera mappa";
   maskNextNameInputEl.value = "";
-  sendApi("/api/masks", "POST", { name, x: 0, y: 0, w: 1, h: 1, revealed: false });
+  sendApi("/api/masks", "POST", {
+    name,
+    x: 0,
+    y: 0,
+    w: 1,
+    h: 1,
+    style: selectedMaskStyle,
+    revealed: false,
+  });
 });
 
 /* --------------------------------------------------------------------------
@@ -2788,6 +3029,7 @@ gmMapImageEl.addEventListener("load", () => {
 
 window.addEventListener("resize", () => {
   fitFrameToContainer(gmMapStageEl, gmMapFrameEl, gmMapRatio);
+  if (maskPolyPoints.length > 0) renderMaskPolyDraft();
   if (currentState) {
     renderGmRuler(currentState.ruler || null);
     if (currentState.mode === "combat") {

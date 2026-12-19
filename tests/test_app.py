@@ -832,3 +832,69 @@ def test_builtin_assets_pack_serving_usage_and_protection(tmp_path: Path) -> Non
     assert r_sec.status_code == 201
     assert r_sec.json()["section"] == "base_utente"
 
+
+def test_masks_styles_polygons_validation_and_persistence(tmp_path: Path) -> None:
+    client, assets_dir, state_file = _make_client(tmp_path)
+
+    l_room_points = [
+        [0.1, 0.1],
+        [0.7, 0.1],
+        [0.7, 0.35],
+        [0.4, 0.35],
+        [0.4, 0.7],
+        [0.1, 0.7],
+    ]
+
+    with (
+        client,
+        client.websocket_connect("/ws?role=display") as ws_display,
+    ):
+        ws_display.receive_json()
+
+        # 1. Maschera rettangolare con stile Nebbia
+        r_rect = client.post(
+            "/api/masks",
+            json={"name": "Cortile", "x": 0.0, "y": 0.0, "w": 0.5, "h": 0.4, "style": "fog"},
+        )
+        assert r_rect.status_code == 201
+        rect_mask = r_rect.json()["mask"]
+        assert rect_mask["style"] == "fog"
+        assert rect_mask["points"] == []
+        d_msg = ws_display.receive_json()
+        assert d_msg["state"]["masks"][0]["style"] == "fog"
+
+        # 2. Maschera poligonale spigolosa a L senza dover passare x, y, w, h
+        r_poly = client.post(
+            "/api/masks",
+            json={"name": "Corridoio a L", "style": "arcane", "points": l_room_points},
+        )
+        assert r_poly.status_code == 201
+        poly_mask = r_poly.json()["mask"]
+        assert poly_mask["style"] == "arcane"
+        assert poly_mask["points"] == l_room_points
+        assert poly_mask["x"] == 0.1 and poly_mask["y"] == 0.1
+        assert poly_mask["w"] == 0.6 and poly_mask["h"] == 0.6
+        d_msg = ws_display.receive_json()
+        assert len(d_msg["state"]["masks"]) == 2
+        assert d_msg["state"]["masks"][1]["points"] == l_room_points
+
+        # 3. Cambio stile su area già esistente (Nebbia -> Fumo/Ombra -> Nero)
+        r_patch = client.patch(f"/api/masks/{rect_mask['id']}", json={"style": "shadow"})
+        assert r_patch.status_code == 200
+        assert r_patch.json()["mask"]["style"] == "shadow"
+        d_msg = ws_display.receive_json()
+        assert d_msg["state"]["masks"][0]["style"] == "shadow"
+
+        # 4. Validazione: stile inesistente, meno di 3 vertici, coordinate fuori 0..1, poligono minuscolo
+        assert client.post("/api/masks", json={"x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2, "style": "lava"}).status_code == 422
+        assert client.post("/api/masks", json={"points": [[0.1, 0.1], [0.5, 0.5]]}).status_code == 422
+        assert client.post("/api/masks", json={"points": [[0.1, 0.1], [1.2, 0.2], [0.3, 0.4]]}).status_code == 422
+        assert client.post("/api/masks", json={"points": [[0.2, 0.2], [0.201, 0.2], [0.2, 0.201]]}).status_code == 422
+
+    # 5. Persistenza su riavvio
+    restored = TestClient(create_app(assets_dir=assets_dir, state_file=state_file)).get("/api/state").json()["state"]
+    assert len(restored["masks"]) == 2
+    assert restored["masks"][0]["style"] == "shadow"
+    assert restored["masks"][1]["style"] == "arcane"
+    assert restored["masks"][1]["points"] == l_room_points
+

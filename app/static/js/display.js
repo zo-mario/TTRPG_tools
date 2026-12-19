@@ -553,13 +553,7 @@ function renderMasks(state) {
   maskLayerEl.innerHTML = "";
 
   masks.forEach((mask) => {
-    const el = document.createElement("div");
-    el.className = "map-mask";
-    el.style.left = `${mask.x * 100}%`;
-    el.style.top = `${mask.y * 100}%`;
-    el.style.width = `${mask.w * 100}%`;
-    el.style.height = `${mask.h * 100}%`;
-    maskLayerEl.appendChild(el);
+    maskLayerEl.appendChild(window.buildMaskElement(mask, false));
   });
 }
 
