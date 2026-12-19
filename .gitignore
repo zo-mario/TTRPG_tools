@@ -11,6 +11,10 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 
+# Output build PyInstaller / pacchetti portabili locali
+build/
+dist/
+
 # File di sistema e editor
 .DS_Store
 Thumbs.db

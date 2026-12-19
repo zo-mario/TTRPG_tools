@@ -4,6 +4,7 @@ import asyncio
 import json
 import os
 import signal
+import sys
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -29,8 +30,25 @@ from app.models import (
 from app.state import StateStore
 from app.ws_manager import ClientRole, ConnectionManager
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-APP_DIR = Path(__file__).resolve().parent
+def _resolve_runtime_paths() -> tuple[Path, Path]:
+    """Risolve (base_dir, app_dir) sia da sorgente Python sia da eseguibile PyInstaller.
+
+    - In eseguibile compilato (frozen):
+      - `app_dir` punta ai file statici/template inclusi nel bundle (`sys._MEIPASS/app`)
+      - `base_dir` punta alla cartella dell'eseguibile, dove restano scrivibili `assets/` e `data/`
+    - In sviluppo Python:
+      - `app_dir` è `app/`, `base_dir` è la root del repository.
+    """
+    if getattr(sys, "frozen", False):
+        bundle_root = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+        exe_dir = Path(sys.executable).resolve().parent
+        return exe_dir, bundle_root / "app"
+
+    app_dir = Path(__file__).resolve().parent
+    return app_dir.parent, app_dir
+
+
+BASE_DIR, APP_DIR = _resolve_runtime_paths()
 DEFAULT_ASSETS_DIR = BASE_DIR / "assets"
 DEFAULT_STATE_FILE = BASE_DIR / "data" / "session_state.json"
 

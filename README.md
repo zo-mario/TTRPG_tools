@@ -41,52 +41,62 @@ Applicazione web locale, minimale e ad alto contrasto per gestire sessioni del T
 
 ---
 
-## Installazione (una sola volta)
+## Installazione e avvio (scegli il metodo più comodo)
 
-### 1. Crea e attiva il virtual environment
+### Opzione A — Versione portabile Windows (ZERO dipendenze, consigliata)
+Perfetta per chi non vuole installare né Python né Docker:
+
+1. Scarica **`DaggerheartTable-Windows.zip`** dalla sezione **Releases** del repository su GitHub (oppure dalla scheda **Actions → Build Portable Release → Artifacts**).
+2. Estrai **tutta** la cartella `DaggerheartTable` sul PC.
+3. Fai doppio clic su **`DaggerheartTable.exe`**:
+   - la prima volta Windows SmartScreen potrebbe chiedere conferma (*"Ulteriori informazioni" → "Esegui comunque"*);
+   - il server parte subito e apre automaticamente la **Console Master** nel browser.
+4. Copia sfondi, mappe e token nelle cartelle `assets/backgrounds/`, `assets/maps/` e `assets/tokens/` accanto all'eseguibile.
+
+### Opzione B — Avvio automatico dal codice sorgente (Windows, richiede solo Python)
+Se hai scaricato/clonato il repository:
+- Fai direttamente doppio clic su **`Avvia_Daggerheart.bat`**: alla prima esecuzione crea automaticamente `.venv`, installa `requirements.txt` e apre la Console Master (dalla seconda volta si avvia in 1 secondo).
+- Per aggiungere la shortcut **"Daggerheart Table"** sul Desktop: tasto destro su **`Crea_Shortcut_Desktop.ps1`** → **"Esegui con PowerShell"**.
+
+### Opzione C — Setup manuale da terminale (Windows / macOS / Linux)
 
 **Windows (PowerShell):**
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python run.py
 ```
 > Su macOS/Linux (o MSYS2/Git Bash): `source .venv/bin/activate`.
 
-### 2. Installa le dipendenze minime
-
-```powershell
-pip install -r requirements.txt
-```
-
-*(Opzionale, solo per eseguire i test automatici)*:
+*(Opzionale, per test automatici e compilazione `.exe` locale)*:
 ```powershell
 pip install -r requirements-dev.txt
 ```
 
----
-
-## Avvio semplice (Shortcut / Doppio clic)
-
-### Metodo 1 — Doppio clic (consigliato su Windows)
-Fai doppio clic su **`Avvia_Daggerheart.bat`**:
-- avvia automaticamente il server locale usando `.venv`;
-- apre subito la **Console Master** nel browser (se il server è già avviato in background, riapre semplicemente la Console senza errori).
-
-### Creare la shortcut sul Desktop
-Per mettere il collegamento **"Daggerheart Table"** direttamente sul Desktop:
-- fai tasto destro su **`Crea_Shortcut_Desktop.ps1`** → **"Esegui con PowerShell"**, oppure esegui:
-```powershell
-powershell -ExecutionPolicy Bypass -File .\Crea_Shortcut_Desktop.ps1
-```
-
-### Metodo 2 — Da terminale (Windows / macOS / Linux)
-```powershell
-python run.py
-```
-Opzioni utili:
+Opzioni utili di `run.py`:
 - `python run.py --no-browser` → avvia il server senza aprire il browser.
 - `python run.py --port 8080` → usa una porta diversa dalla `8000`.
 - `python run.py --open-display` → apre automaticamente sia `/gm` sia `/display`.
+
+---
+
+## Creare una nuova versione portabile (`.zip` / Release GitHub)
+
+- **Automaticamente su GitHub (consigliato):**
+  - Vai su **Actions → Build Portable Release (Windows) → Run workflow** per generare subito lo `.zip` scaricabile come artifact;
+  - oppure pubblica una Release ufficiale creando un tag `v*`:
+    ```powershell
+    git tag v1.0.0
+    git push origin v1.0.0
+    ```
+    GitHub eseguirà i test `pytest`, compilerà `DaggerheartTable.exe`, lo verificherà dal vivo e pubblicherà **`DaggerheartTable-Windows.zip`** nella pagina Releases.
+- **In locale sul tuo PC Windows:**
+  ```powershell
+  pip install -r requirements-dev.txt
+  python scripts/build_release.py
+  ```
+  Troverai il pacchetto pronto in `dist/DaggerheartTable-Windows.zip`.
 
 ---
 
