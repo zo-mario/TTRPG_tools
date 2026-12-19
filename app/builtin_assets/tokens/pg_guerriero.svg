@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="g" cx="35%" cy="30%" r="75%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#1e3a8a"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#g)"/>
+  <!-- Elmo / scudo stilizzato -->
+  <path d="M256 96 L380 144 V252 C380 338 326 392 256 420 C186 392 132 338 132 252 V144 Z" fill="#0f172a" stroke="#e0f2fe" stroke-width="16" stroke-linejoin="round"/>
+  <path d="M256 146 V366 M186 226 H326" stroke="#7dd3fc" stroke-width="18" stroke-linecap="round"/>
+</svg>

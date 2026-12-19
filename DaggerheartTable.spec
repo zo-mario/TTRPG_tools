@@ -41,6 +41,7 @@ a = Analysis(
     datas=[
         ("app/templates", "app/templates"),
         ("app/static", "app/static"),
+        ("app/builtin_assets", "app/builtin_assets"),
     ],
     hiddenimports=HIDDEN_IMPORTS,
     hookspath=[],

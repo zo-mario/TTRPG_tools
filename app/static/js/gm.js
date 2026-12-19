@@ -388,14 +388,38 @@ function formatRulerDistance(ruler, scaleWidth, scaleUnit, mapRatio) {
 }
 
 /* --------------------------------------------------------------------------
-   Gestione sottocartelle / filtri asset (Punto 3 + assets/props/)
+   Gestione sottocartelle / filtri asset (Punto 2 Base inclusi + Punto 3)
    -------------------------------------------------------------------------- */
+
+const BUILTIN_SECTION = "base";
+
+function formatSectionLabel(sec) {
+  return sec === BUILTIN_SECTION ? "Base (inclusi)" : sec;
+}
+
+function formatAssetDisplayName(relPath) {
+  const section = window.getAssetSection(relPath);
+  const baseName = window.getAssetBasename(relPath);
+  if (section === BUILTIN_SECTION) {
+    const clean = baseName
+      .replace(/\.[^.]+$/, "")
+      .replace(/[_-]+/g, " ")
+      .replace(/^\w/, (c) => c.toUpperCase());
+    return `Base · ${clean}`;
+  }
+  return relPath;
+}
 
 function getKnownSections(category) {
   const fromCategory = (currentAssets.sections && currentAssets.sections[category]) || [];
   const all = currentAssets.all_sections || [];
   const merged = new Set([...fromCategory, ...all]);
-  return Array.from(merged).sort((a, b) => a.localeCompare(b, "it", { sensitivity: "base" }));
+  const hasBuiltin = merged.has(BUILTIN_SECTION);
+  merged.delete(BUILTIN_SECTION);
+  const userSections = Array.from(merged).sort((a, b) =>
+    a.localeCompare(b, "it", { sensitivity: "base" }),
+  );
+  return hasBuiltin ? [BUILTIN_SECTION, ...userSections] : userSections;
 }
 
 function filterAssetsBySection(list, sectionValue) {
@@ -431,7 +455,7 @@ function populateSectionSelect(selectEl, category) {
   sections.forEach((sec) => {
     const opt = document.createElement("option");
     opt.value = sec;
-    opt.textContent = sec;
+    opt.textContent = formatSectionLabel(sec);
     selectEl.appendChild(opt);
   });
 
@@ -450,7 +474,7 @@ function renderBackgroundSectionPills() {
   const entries = [
     { value: "__all__", label: "Tutte" },
     { value: "__root__", label: "Generali" },
-    ...sections.map((s) => ({ value: s, label: s })),
+    ...sections.map((s) => ({ value: s, label: formatSectionLabel(s) })),
   ];
 
   entries.forEach((entry) => {
@@ -510,7 +534,8 @@ function resolveUploadSection(category) {
   if (filterVal === "__root__") {
     return "";
   }
-  if (filterVal !== "__all__") {
+  // La sezione `base` è di sola lettura: eventuali upload vanno nella campagna attiva o in Generali
+  if (filterVal !== "__all__" && filterVal !== BUILTIN_SECTION) {
     return filterVal;
   }
   const activeId = (currentState && currentState.active_campaign_id) || currentCampaigns.active_campaign_id;
@@ -702,7 +727,7 @@ function renderBackgroundsGrid() {
     const caption = document.createElement("span");
     caption.className = "asset-name";
     caption.title = relPath;
-    caption.textContent = relPath;
+    caption.textContent = formatAssetDisplayName(relPath);
 
     card.append(img, caption);
     card.addEventListener("click", () => {
@@ -735,7 +760,7 @@ function renderMapSelect() {
   listToShow.forEach((relPath) => {
     const opt = document.createElement("option");
     opt.value = relPath;
-    opt.textContent = relPath;
+    opt.textContent = formatAssetDisplayName(relPath);
     mapSelectEl.appendChild(opt);
   });
 
@@ -774,7 +799,9 @@ function buildImageAssetPicker(containerEl, category, filteredList, activeImage,
     img.loading = "lazy";
     img.decoding = "async";
 
-    const baseName = window.getAssetBasename(relPath).replace(/\.[^.]+$/, "");
+    const isBuiltin = window.getAssetSection(relPath) === BUILTIN_SECTION;
+    const rawBase = window.getAssetBasename(relPath).replace(/\.[^.]+$/, "");
+    const baseName = isBuiltin ? rawBase.replace(/[_-]+/g, " ") : rawBase;
     const caption = document.createElement("span");
     caption.className = "token-image-caption";
     caption.textContent = baseName;

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="storm" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0b0d14"/>
+      <stop offset="50%" stop-color="#1e2436"/>
+      <stop offset="100%" stop-color="#11141f"/>
+    </linearGradient>
+    <radialGradient id="flash" cx="62%" cy="28%" r="36%">
+      <stop offset="0%" stop-color="#e0e7ff" stop-opacity="0.38"/>
+      <stop offset="50%" stop-color="#6366f1" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#0b0d14" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#storm)"/>
+  <rect width="1600" height="900" fill="url(#flash)"/>
+  <!-- Fulmine distante -->
+  <polyline points="1010,70 975,180 1015,195 960,340 995,350 935,470" fill="none" stroke="#e0e7ff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.85"/>
+  <!-- Catene montuose stratificate -->
+  <polygon points="0,700 220,380 460,570 760,290 1040,560 1320,340 1600,560 1600,900 0,900" fill="#171d2c"/>
+  <polygon points="0,760 180,500 410,660 640,420 920,660 1210,450 1480,640 1600,560 1600,900 0,900" fill="#101521"/>
+  <polygon points="0,820 300,630 580,780 960,600 1320,760 1600,660 1600,900 0,900" fill="#090c14"/>
+</svg>

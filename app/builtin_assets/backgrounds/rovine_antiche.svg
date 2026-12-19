@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#090b16"/>
+      <stop offset="65%" stop-color="#181c33"/>
+      <stop offset="100%" stop-color="#0e101c"/>
+    </linearGradient>
+    <radialGradient id="runeGlow" cx="50%" cy="68%" r="35%">
+      <stop offset="0%" stop-color="#818cf8" stop-opacity="0.38"/>
+      <stop offset="60%" stop-color="#4f46e5" stop-opacity="0.1"/>
+      <stop offset="100%" stop-color="#090b16" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#night)"/>
+  <rect width="1600" height="900" fill="url(#runeGlow)"/>
+  <!-- Stelle e falce di luna -->
+  <circle cx="240" cy="140" r="2.5" fill="#e2e8f0" opacity="0.8"/>
+  <circle cx="410" cy="95" r="2" fill="#e2e8f0" opacity="0.6"/>
+  <circle cx="670" cy="160" r="3" fill="#c7d2fe" opacity="0.7"/>
+  <circle cx="1020" cy="120" r="2.5" fill="#e2e8f0" opacity="0.75"/>
+  <circle cx="1310" cy="180" r="2" fill="#e2e8f0" opacity="0.65"/>
+  <path d="M1220 120 A65 65 0 1 0 1280 215 A52 52 0 1 1 1220 120 Z" fill="#e2e8f0" opacity="0.88"/>
+  <!-- Colline e rovine gotiche -->
+  <path d="M0 720 Q420 640 800 700 T1600 670 L1600 900 L0 900 Z" fill="#0d0f1a"/>
+  <!-- Pilastri spezzati e arco centrale -->
+  <path d="M270 760 L270 300 L355 300 L355 760 Z" fill="#141829"/>
+  <path d="M355 410 Q540 240 690 360 L660 410 Q535 320 355 470 Z" fill="#141829"/>
+  <path d="M1245 760 L1245 270 L1335 320 L1335 760 Z" fill="#141829"/>
+  <path d="M1060 760 L1060 440 L1135 410 L1135 760 Z" fill="#111423"/>
+  <!-- Altare runico centrale -->
+  <rect x="690" y="650" width="220" height="44" rx="4" fill="#1e2238"/>
+  <rect x="725" y="694" width="150" height="90" fill="#151829"/>
+  <polygon points="800,565 828,615 800,645 772,615" fill="#a5b4fc" opacity="0.85"/>
+  <rect x="0" y="760" width="1600" height="140" fill="#080a12"/>
+</svg>

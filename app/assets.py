@@ -1,15 +1,15 @@
-"""Scansione sicura delle cartelle locali assets/ con supporto sottocartelle per campagna.
+"""Scansione sicura delle cartelle locali assets/ + pack integrato app/builtin_assets/.
 
 Categorie supportate:
-    - backgrounds  (assets/backgrounds/)
-    - maps         (assets/maps/)
-    - tokens       (assets/tokens/)
-    - props        (assets/props/)  -> immagini per ostacoli e oggetti interagibili
+    - backgrounds  (assets/backgrounds/  + app/builtin_assets/backgrounds/)
+    - maps         (assets/maps/         + app/builtin_assets/maps/)
+    - tokens       (assets/tokens/       + app/builtin_assets/tokens/)
+    - props        (assets/props/        + app/builtin_assets/props/)
 
 Struttura sottocartelle (sezioni):
-    - file in radice:            "taverna.jpg"          (sezione Generali)
-    - file in sottocartella:     "sablewood/cripta.png" (sezione campagna/gruppo "sablewood")
-    - (predisposto anche `builtin/` per asset inclusi in futuro)
+    - file in radice:            "taverna.jpg"              (sezione Generali)
+    - file inclusi nell'app:     "base/taverna_notturna.svg" (sezione Base protetta)
+    - file in sottocartella:     "sablewood/cripta.png"     (sezione campagna/gruppo)
 """
 
 import os
@@ -22,6 +22,9 @@ AssetCategory = Literal["backgrounds", "maps", "tokens", "props"]
 ALLOWED_EXTENSIONS: frozenset[str] = frozenset(
     {".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif"}
 )
+# Gli SVG sono consentiti solo per gli asset fidati inclusi nell'app (mai per upload utente)
+BUILTIN_EXTENSIONS: frozenset[str] = ALLOWED_EXTENSIONS | {".svg"}
+BUILTIN_SECTION: str = "base"
 VALID_CATEGORIES: tuple[AssetCategory, ...] = ("backgrounds", "maps", "tokens", "props")
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB per file immagine
 _SAFE_SLUG_RE = re.compile(r"[^a-z0-9_-]+")
@@ -32,7 +35,11 @@ def slugify_section(name: str) -> str:
     """Trasforma il nome di una campagna/sezione in un nome cartella sicuro e leggibile."""
     cleaned = name.strip().lower().replace(" ", "_")
     cleaned = _SAFE_SLUG_RE.sub("_", cleaned).strip("_-")
-    return cleaned[:40] or "campagna"
+    slug = cleaned[:40] or "campagna"
+    # Riserva la sezione `base` esclusivamente agli asset inclusi nell'app
+    if slug == BUILTIN_SECTION:
+        return f"{BUILTIN_SECTION}_utente"
+    return slug
 
 
 def sanitize_filename(original_name: str) -> str | None:
@@ -50,10 +57,11 @@ def sanitize_filename(original_name: str) -> str | None:
 
 
 class AssetManager:
-    """Gestisce l'elenco (anche in sottocartelle) e la risoluzione sicura degli asset."""
+    """Gestisce l'elenco (utente + asset base inclusi) e la risoluzione sicura degli asset."""
 
-    def __init__(self, assets_root: Path) -> None:
+    def __init__(self, assets_root: Path, builtin_root: Path | None = None) -> None:
         self.assets_root = assets_root.resolve()
+        self.builtin_root = builtin_root.resolve() if builtin_root is not None else None
         self.ensure_directories()
 
     def ensure_directories(self) -> None:
@@ -68,42 +76,76 @@ class AssetManager:
             (self.assets_root / category / slug).mkdir(parents=True, exist_ok=True)
         return slug
 
-    def list_category(self, category: AssetCategory) -> list[str]:
-        """Restituisce i percorsi relativi POSIX dei file immagine (radice + 1 livello sottocartelle)."""
-        folder = self.assets_root / category
+    @staticmethod
+    def is_builtin(relative_path: str) -> bool:
+        """Restituisce True se il percorso relativo punta a un asset incluso (sola lettura)."""
+        parts = relative_path.split("/")
+        return len(parts) == 2 and parts[0] == BUILTIN_SECTION
+
+    def _list_builtin_category(self, category: AssetCategory) -> list[str]:
+        """Elenca gli asset preinstallati in app/builtin_assets/<category>/ con prefisso base/."""
+        if self.builtin_root is None:
+            return []
+        folder = self.builtin_root / category
         if not folder.is_dir():
             return []
+        return [
+            f"{BUILTIN_SECTION}/{entry.name}"
+            for entry in folder.iterdir()
+            if entry.is_file()
+            and not entry.name.startswith(".")
+            and entry.suffix.lower() in BUILTIN_EXTENSIONS
+        ]
 
+    def list_category(self, category: AssetCategory) -> list[str]:
+        """Restituisce i percorsi relativi POSIX (radice + sottocartelle utente + base/)."""
         results: list[str] = []
+        folder = self.assets_root / category
 
-        # 1. File nella radice della categoria (sezione "Generali")
-        for entry in folder.iterdir():
-            if entry.is_file() and not entry.name.startswith("."):
-                if entry.suffix.lower() in ALLOWED_EXTENSIONS:
-                    results.append(entry.name)
+        if folder.is_dir():
+            # 1. File nella radice della categoria (sezione "Generali")
+            for entry in folder.iterdir():
+                if entry.is_file() and not entry.name.startswith("."):
+                    if entry.suffix.lower() in ALLOWED_EXTENSIONS:
+                        results.append(entry.name)
 
-        # 2. File dentro sottocartelle di primo livello (sezioni / campagne)
-        for subdir in folder.iterdir():
-            if subdir.is_dir() and not subdir.name.startswith("."):
-                for entry in subdir.iterdir():
-                    if entry.is_file() and not entry.name.startswith("."):
-                        if entry.suffix.lower() in ALLOWED_EXTENSIONS:
-                            results.append(f"{subdir.name}/{entry.name}")
+            # 2. File dentro sottocartelle di primo livello (sezioni / campagne utente)
+            for subdir in folder.iterdir():
+                if (
+                    subdir.is_dir()
+                    and not subdir.name.startswith(".")
+                    and subdir.name.lower() != BUILTIN_SECTION
+                ):
+                    for entry in subdir.iterdir():
+                        if entry.is_file() and not entry.name.startswith("."):
+                            if entry.suffix.lower() in ALLOWED_EXTENSIONS:
+                                results.append(f"{subdir.name}/{entry.name}")
+
+        # 3. Asset di base inclusi nell'applicazione (sezione protetta `base/`)
+        results.extend(self._list_builtin_category(category))
 
         return sorted(results, key=str.casefold)
 
     def list_sections(self, category: AssetCategory) -> list[str]:
-        """Restituisce i nomi delle sottocartelle esistenti in una categoria."""
-        folder = self.assets_root / category
-        if not folder.is_dir():
-            return []
+        """Restituisce le sezioni disponibili in una categoria (`base` prima se presente)."""
+        sections: list[str] = []
+        if self._list_builtin_category(category):
+            sections.append(BUILTIN_SECTION)
 
-        sections = [
-            entry.name
-            for entry in folder.iterdir()
-            if entry.is_dir() and not entry.name.startswith(".")
-        ]
-        return sorted(sections, key=str.casefold)
+        folder = self.assets_root / category
+        if folder.is_dir():
+            user_sections = sorted(
+                (
+                    entry.name
+                    for entry in folder.iterdir()
+                    if entry.is_dir()
+                    and not entry.name.startswith(".")
+                    and entry.name.lower() != BUILTIN_SECTION
+                ),
+                key=str.casefold,
+            )
+            sections.extend(user_sections)
+        return sections
 
     def list_all(self) -> dict:
         """Scansiona tutte le categorie e le rispettive sottocartelle senza cache."""
@@ -113,16 +155,20 @@ class AssetManager:
         sections_by_cat = {
             category: self.list_sections(category) for category in VALID_CATEGORIES
         }
-        all_sections = sorted(
-            {sec for sec_list in sections_by_cat.values() for sec in sec_list},
+        unique_sections = {
+            sec for sec_list in sections_by_cat.values() for sec in sec_list
+        }
+        has_builtin = BUILTIN_SECTION in unique_sections
+        user_sections = sorted(
+            (sec for sec in unique_sections if sec != BUILTIN_SECTION),
             key=str.casefold,
         )
         payload["sections"] = sections_by_cat
-        payload["all_sections"] = all_sections
+        payload["all_sections"] = ([BUILTIN_SECTION] if has_builtin else []) + user_sections
         return payload
 
     def resolve_file(self, category: AssetCategory, relative_path: str) -> Path | None:
-        """Risolve in modo sicuro un file (radice o 1 sottocartella), bloccando path traversal."""
+        """Risolve in modo sicuro un file utente o built-in, bloccando path traversal."""
         if not relative_path or "\\" in relative_path:
             return None
 
@@ -133,6 +179,26 @@ class AssetManager:
         for part in parts:
             if not part or part in {".", ".."} or part.startswith("."):
                 return None
+
+        # Risoluzione sezione protetta `base/<file>` dagli asset integrati nell'app
+        if len(parts) == 2 and parts[0] == BUILTIN_SECTION:
+            if self.builtin_root is None:
+                return None
+            builtin_dir = (self.builtin_root / category).resolve()
+            candidate = (builtin_dir / parts[1]).resolve()
+            try:
+                rel = candidate.relative_to(builtin_dir)
+            except ValueError:
+                return None
+            if len(rel.parts) != 1 or not candidate.is_file():
+                return None
+            if candidate.suffix.lower() not in BUILTIN_EXTENSIONS:
+                return None
+            return candidate
+
+        # Evita collisioni case-insensitive con la sezione riservata `base`
+        if len(parts) == 2 and parts[0].lower() == BUILTIN_SECTION:
+            return None
 
         category_dir = (self.assets_root / category).resolve()
         candidate = (category_dir.joinpath(*parts)).resolve()
@@ -181,7 +247,7 @@ class AssetManager:
             )
 
         clean_section = section.strip()
-        if clean_section in {"", "__root__", "__all__"}:
+        if clean_section in {"", "__root__", "__all__", BUILTIN_SECTION}:
             target_dir = self.assets_root / category
             section_slug = ""
         else:
@@ -208,7 +274,9 @@ class AssetManager:
         return candidate.name
 
     def delete_file(self, category: AssetCategory, relative_path: str) -> bool:
-        """Elimina in modo sicuro un file immagine locale dell'utente."""
+        """Elimina in modo sicuro un file immagine locale dell'utente (mai gli asset base)."""
+        if self.is_builtin(relative_path):
+            return False
         file_path = self.resolve_file(category, relative_path)
         if file_path is None:
             return False

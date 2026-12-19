@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <pattern id="stones" width="80" height="80" patternUnits="userSpaceOnUse">
+      <rect width="80" height="80" fill="#20242e"/>
+      <path d="M 80 0 L 0 0 0 80" fill="none" stroke="#313747" stroke-width="2"/>
+      <rect x="4" y="4" width="72" height="72" fill="#252a36" opacity="0.45"/>
+    </pattern>
+  </defs>
+  <!-- Sfondo roccia esterna -->
+  <rect width="1600" height="900" fill="#0d0f14"/>
+  <!-- Sala principale e corridoi nord/sud/est/ovest -->
+  <rect x="240" y="140" width="1120" height="620" fill="url(#stones)" stroke="#475569" stroke-width="14"/>
+  <rect x="700" y="0" width="200" height="150" fill="url(#stones)" stroke="#475569" stroke-width="10"/>
+  <rect x="700" y="750" width="200" height="150" fill="url(#stones)" stroke="#475569" stroke-width="10"/>
+  <rect x="0" y="370" width="250" height="160" fill="url(#stones)" stroke="#475569" stroke-width="10"/>
+  <rect x="1350" y="370" width="250" height="160" fill="url(#stones)" stroke="#475569" stroke-width="10"/>
+  <!-- Copertura giunzioni corridoi -->
+  <rect x="706" y="128" width="188" height="28" fill="url(#stones)"/>
+  <rect x="706" y="744" width="188" height="28" fill="url(#stones)"/>
+  <rect x="230" y="376" width="26" height="148" fill="url(#stones)"/>
+  <rect x="1344" y="376" width="26" height="148" fill="url(#stones)"/>
+  <!-- Pilastri interni simmetrici -->
+  <g fill="#334155" stroke="#64748b" stroke-width="6">
+    <rect x="450" y="270" width="76" height="76" rx="6"/>
+    <rect x="1074" y="270" width="76" height="76" rx="6"/>
+    <rect x="450" y="554" width="76" height="76" rx="6"/>
+    <rect x="1074" y="554" width="76" height="76" rx="6"/>
+  </g>
+  <!-- Cerchio runico centrale discreto -->
+  <circle cx="800" cy="450" r="115" fill="none" stroke="#6366f1" stroke-opacity="0.35" stroke-width="4" stroke-dasharray="14 8"/>
+</svg>

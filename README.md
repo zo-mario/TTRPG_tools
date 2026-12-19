@@ -27,6 +27,8 @@ Applicazione web locale, minimale e ad alto contrasto per gestire sessioni del T
   - **Aree mascherate (stanze oscurate)**: disegna rettangoli opachi sopra la mappa per nascondere stanze non ancora esplorate (inclusi nemici e oggetti al loro interno) e rivelale ai giocatori con 1 clic.
   - Spostamento fluido con **drag-and-drop** (streaming WebSocket + GPU `translate3d` su `/display`) e modifica al volo di **taglia fisica**, immagine, icona e **status** Daggerheart.
   - Toggle **Visibile / Nascosto** per singolo token e **Strumento Misura Distanze (Righello)** con fasce Daggerheart (*Mischia*, *Molto Vicino*, *Vicino*, *Lontano*, *Molto Lontano*).
+- **Asset di base già inclusi (`Base (inclusi)`)**:
+  - L'app arriva già pronta all'uso (anche dentro `DaggerheartTable.exe`) con un pack iniziale di **22 asset vettoriali SVG** protetti da sola lettura: **4 sfondi narrativi** (*Taverna notturna*, *Foresta nebbiosa*, *Rovine antiche*, *Montagne tempesta*), **4 mappe tattiche** (*Radura bosco*, *Sala dungeon*, *Ponte fiume*, *Griglia tattica*), **8 facciate token** (4 PG + 4 Nemici) e **6 ostacoli/oggetti** (muro, porta, forziere, albero, masso, falò).
 - **Campagne salvate, Scenari e Sotto-sezioni asset**:
   - Gestisci più **Campagne** (ciascuna con i propri Punti Paura, token, oggetti, maschere e scenari salvati in `data/campaigns.json`) e crea sottocartelle dedicate dentro `assets/` (`assets/maps/<campagna>/`, `assets/backgrounds/<campagna>/`, `assets/tokens/<campagna>/`, `assets/props/<campagna>/`).
   - Salva e ricarica **Scenari** (singole scene/incontri preparati in anticipo) con opzione *"Mantieni i PG attuali della campagna"*.
@@ -111,7 +113,7 @@ Opzioni utili di `run.py`:
 
 ## Dove inserire immagini, mappe e token
 
-Copia i tuoi file (`PNG`, `JPG`, `JPEG`, `WEBP`, `GIF`, `AVIF`) nelle cartelle locali dedicate **oppure trascinali/caricali direttamente dall'interfaccia** (ogni sezione ha una zona drag-and-drop e il pulsante **+ Carica**):
+Copia i tuoi file (`PNG`, `JPG`, `JPEG`, `WEBP`, `GIF`, `AVIF`) nelle cartelle locali dedicate **oppure trascinali/caricali direttamente dall'interfaccia** (ogni sezione ha una zona drag-and-drop e il pulsante **+ Carica**). In ogni categoria trovi comunque sempre disponibile il filtro **`Base (inclusi)`** con gli asset integrati pronti all'uso:
 
 - **Sfondi narrativi** → `assets/backgrounds/` (o `assets/backgrounds/<campagna>/`)
 - **Mappe di combattimento** → `assets/maps/` (o `assets/maps/<campagna>/`)
@@ -151,8 +153,9 @@ TTRPG_tools/
 │   ├── models.py                # Modelli Pydantic (token, oggetti, maschere, campagne, scenari)
 │   ├── campaigns.py             # Gestione e salvataggio atomico Campagne e Scenari
 │   ├── state.py                 # Gestione stato in memoria e salvataggio atomico JSON
-│   ├── assets.py                # Scansione sicura assets/ con sottocartelle per campagna
+│   ├── assets.py                # Scansione sicura assets/ + pack integrato builtin_assets/
 │   ├── ws_manager.py            # Gestione connessioni WebSocket GM / Display
+│   ├── builtin_assets/          # Pack iniziale SVG incluso (sfondi, mappe, token, ostacoli)
 │   ├── templates/               # gm.html e display.html
 │   └── static/                  # style.css, token_icons.js, gm.js e display.js
 ├── assets/

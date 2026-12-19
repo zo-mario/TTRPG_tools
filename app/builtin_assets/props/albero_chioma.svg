@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="canopyOuter" cx="42%" cy="38%" r="62%">
+      <stop offset="0%" stop-color="#4e8f4b"/>
+      <stop offset="55%" stop-color="#2e5e32"/>
+      <stop offset="100%" stop-color="#19371e"/>
+    </radialGradient>
+    <radialGradient id="canopyInner" cx="40%" cy="35%" r="60%">
+      <stop offset="0%" stop-color="#74b868"/>
+      <stop offset="65%" stop-color="#3f7c41"/>
+      <stop offset="100%" stop-color="#224c28"/>
+    </radialGradient>
+    <filter id="shadow" x="-12%" y="-12%" width="124%" height="128%">
+      <feDropShadow dx="0" dy="14" stdDeviation="12" flood-color="#000000" flood-opacity="0.55"/>
+    </filter>
+  </defs>
+  <g filter="url(#shadow)">
+    <!-- Chioma esterna lobata vista dall'alto -->
+    <path d="M256 44 C314 40 368 68 400 112 C446 140 470 194 460 252 C472 308 442 368 394 400 C362 446 306 470 250 462 C192 472 134 444 102 396 C58 362 38 306 48 248 C38 190 68 134 114 102 C148 58 202 38 256 44 Z" fill="url(#canopyOuter)" stroke="#112615" stroke-width="9"/>
+    <!-- Ciuffi intermedi -->
+    <circle cx="182" cy="184" r="96" fill="url(#canopyInner)" fill-opacity="0.85"/>
+    <circle cx="326" cy="196" r="92" fill="url(#canopyInner)" fill-opacity="0.8"/>
+    <circle cx="292" cy="322" r="98" fill="url(#canopyInner)" fill-opacity="0.82"/>
+    <circle cx="176" cy="310" r="88" fill="url(#canopyInner)" fill-opacity="0.78"/>
+    <!-- Centro luminoso e dettaglio foglie -->
+    <circle cx="248" cy="238" r="84" fill="#68ab5f" fill-opacity="0.7"/>
+    <circle cx="222" cy="202" r="38" fill="#92d183" fill-opacity="0.45"/>
+    <circle cx="304" cy="240" r="28" fill="#84c475" fill-opacity="0.4"/>
+    <!-- Accenno rami interni -->
+    <path d="M256 256 L210 218 M256 256 L306 232 M256 256 L248 308" stroke="#3a2819" stroke-opacity="0.45" stroke-width="6" stroke-linecap="round"/>
+  </g>
+</svg>

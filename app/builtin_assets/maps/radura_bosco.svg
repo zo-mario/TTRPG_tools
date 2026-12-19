@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <pattern id="grid" width="80" height="80" patternUnits="userSpaceOnUse">
+      <path d="M 80 0 L 0 0 0 80" fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <!-- Prato base scuro riposante -->
+  <rect width="1600" height="900" fill="#1d2b1f"/>
+  <!-- Sentiero in terra battuta -->
+  <path d="M-40 520 Q340 460 660 440 T1240 490 T1640 420" fill="none" stroke="#473a2b" stroke-width="140" stroke-linecap="round"/>
+  <path d="M-40 520 Q340 460 660 440 T1240 490 T1640 420" fill="none" stroke="#574735" stroke-width="96" stroke-linecap="round"/>
+  <!-- Radura centrale -->
+  <ellipse cx="800" cy="450" rx="340" ry="230" fill="#253626" opacity="0.65"/>
+  <!-- Rocce sparse -->
+  <ellipse cx="520" cy="280" rx="36" ry="26" fill="#4b5563"/>
+  <ellipse cx="1090" cy="640" rx="44" ry="30" fill="#4b5563"/>
+  <ellipse cx="1140" cy="665" rx="22" ry="18" fill="#64748b"/>
+  <!-- Chiome alberi ai bordi (vista dall'alto) -->
+  <g fill="#122115" stroke="#243f29" stroke-width="6">
+    <circle cx="110" cy="110" r="105"/><circle cx="290" cy="70" r="90"/><circle cx="490" cy="45" r="85"/>
+    <circle cx="1130" cy="55" r="95"/><circle cx="1340" cy="85" r="105"/><circle cx="1510" cy="140" r="110"/>
+    <circle cx="95" cy="790" r="110"/><circle cx="290" cy="835" r="95"/><circle cx="520" cy="865" r="85"/>
+    <circle cx="1180" cy="855" r="95"/><circle cx="1390" cy="810" r="105"/><circle cx="1535" cy="730" r="95"/>
+  </g>
+  <!-- Griglia tattica discreta -->
+  <rect width="1600" height="900" fill="url(#grid)"/>
+</svg>

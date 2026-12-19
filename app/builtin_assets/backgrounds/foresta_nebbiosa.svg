@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#07111e"/>
+      <stop offset="55%" stop-color="#0f2537"/>
+      <stop offset="100%" stop-color="#0b1a24"/>
+    </linearGradient>
+    <radialGradient id="moonGlow" cx="72%" cy="22%" r="34%">
+      <stop offset="0%" stop-color="#e0f2fe" stop-opacity="0.45"/>
+      <stop offset="45%" stop-color="#38bdf8" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#07111e" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="mist" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7dd3fc" stop-opacity="0"/>
+      <stop offset="55%" stop-color="#bae6fd" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#07111e" stop-opacity="0.5"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <rect width="1600" height="900" fill="url(#moonGlow)"/>
+  <circle cx="1152" cy="196" r="68" fill="#e0f2fe" opacity="0.92"/>
+  <!-- Alberi lontani -->
+  <path d="M0 900 L0 540 L70 370 L140 540 L210 340 L280 540 L370 390 L450 560 L540 350 L630 560 L740 380 L840 550 L960 360 L1070 560 L1180 410 L1290 560 L1410 350 L1520 540 L1600 420 L1600 900 Z" fill="#0d2230"/>
+  <!-- Strato di nebbia -->
+  <rect x="0" y="420" width="1600" height="320" fill="url(#mist)"/>
+  <!-- Alberi intermedi -->
+  <path d="M0 900 L0 610 L95 360 L195 620 L310 390 L420 650 L560 410 L690 660 L860 430 L990 650 L1140 380 L1270 640 L1420 360 L1550 610 L1600 530 L1600 900 Z" fill="#091721"/>
+  <!-- Alberi in primo piano -->
+  <rect x="82" y="0" width="54" height="900" fill="#050c12"/>
+  <rect x="1450" y="0" width="66" height="900" fill="#050c12"/>
+  <path d="M0 780 Q400 710 800 770 T1600 740 L1600 900 L0 900 Z" fill="#050b10"/>
+  <!-- Lucciole discrete -->
+  <circle cx="480" cy="640" r="4" fill="#fde68a" opacity="0.8"/>
+  <circle cx="710" cy="590" r="3" fill="#bae6fd" opacity="0.7"/>
+  <circle cx="960" cy="670" r="4" fill="#fde68a" opacity="0.75"/>
+  <circle cx="1180" cy="610" r="3" fill="#bae6fd" opacity="0.65"/>
+</svg>

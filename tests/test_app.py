@@ -73,9 +73,10 @@ def test_assets_scanning_serving_and_security(tmp_path: Path) -> None:
     (assets_dir / "tokens" / "goblin.jpg").write_bytes(PNG_HEADER)
 
     listing = client.get("/api/assets").json()
-    assert listing["backgrounds"] == ["taverna.webp"]
-    assert listing["maps"] == ["ponte.png"]
-    assert listing["tokens"] == ["goblin.jpg"]
+    assert "taverna.webp" in listing["backgrounds"]
+    assert "note.txt" not in listing["backgrounds"]
+    assert "ponte.png" in listing["maps"]
+    assert "goblin.jpg" in listing["tokens"]
 
     assert client.get("/assets/backgrounds/taverna.webp").status_code == 200
     assert client.get("/assets/maps/ponte.png").status_code == 200
@@ -765,4 +766,69 @@ def test_show_token_names_toggle_sync_and_persistence(tmp_path: Path) -> None:
     assert restored["show_token_names"] is False
     assert next(t for t in restored["tokens"] if t["id"] == t1["id"])["show_name"] is True
     assert restored["props"][0]["show_name"] is True
+
+
+def test_builtin_assets_pack_serving_usage_and_protection(tmp_path: Path) -> None:
+    client, assets_dir, state_file = _make_client(tmp_path)
+
+    listing = client.get("/api/assets").json()
+    assert listing["all_sections"][0] == "base"
+
+    expected_counts = {"backgrounds": 4, "maps": 4, "tokens": 8, "props": 6}
+    for category, count in expected_counts.items():
+        builtin_items = [p for p in listing[category] if p.startswith("base/")]
+        assert len(builtin_items) == count
+        assert listing["sections"][category][0] == "base"
+        for rel_path in builtin_items:
+            res = client.get(f"/assets/{category}/{rel_path}")
+            assert res.status_code == 200
+            assert "image/svg+xml" in res.headers.get("content-type", "")
+
+    # Gli asset base possono essere usati direttamente in sfondi, mappe, token e oggetti
+    assert client.put("/api/background", json={"background": "base/taverna_notturna.svg"}).status_code == 200
+    assert client.put("/api/map", json={"combat_map": "base/sala_dungeon.svg"}).status_code == 200
+    r_tok = client.post(
+        "/api/tokens",
+        json={"name": "Guerriero", "kind": "pg", "image": "base/pg_guerriero.svg"},
+    )
+    assert r_tok.status_code == 201
+    r_prop = client.post(
+        "/api/props",
+        json={"name": "Forziere", "category": "interactive", "kind": "chest", "image": "base/forziere_legno.svg"},
+    )
+    assert r_prop.status_code == 201
+
+    # Persistenza e riconciliazione al riavvio mantengono intatti gli asset base
+    restored = TestClient(create_app(assets_dir=assets_dir, state_file=state_file)).get("/api/state").json()["state"]
+    assert restored["background"] == "base/taverna_notturna.svg"
+    assert restored["combat_map"] == "base/sala_dungeon.svg"
+    assert restored["tokens"][0]["image"] == "base/pg_guerriero.svg"
+    assert restored["props"][0]["image"] == "base/forziere_legno.svg"
+
+    # Protezione sola lettura: impossibile eliminare un asset base
+    r_del = client.delete("/api/assets/backgrounds/base/taverna_notturna.svg")
+    assert r_del.status_code == 403
+    assert client.get("/assets/backgrounds/base/taverna_notturna.svg").status_code == 200
+
+    # Sicurezza upload: gli SVG caricati dall'utente restano bloccati
+    r_svg = client.post(
+        "/api/assets/upload",
+        data={"category": "backgrounds", "section": ""},
+        files=[("files", ("custom.svg", b"<svg></svg>", "image/svg+xml"))],
+    )
+    assert r_svg.status_code == 400
+
+    # Upload con section="base" viene deviato in Generali (radice)
+    r_up = client.post(
+        "/api/assets/upload",
+        data={"category": "maps", "section": "base"},
+        files=[("files", ("mia_mappa.png", PNG_HEADER, "image/png"))],
+    )
+    assert r_up.status_code == 201
+    assert r_up.json()["uploaded"] == ["mia_mappa.png"]
+
+    # Creazione sezione utente chiamata "Base" non collide con `base`
+    r_sec = client.post("/api/assets/sections", json={"name": "Base"})
+    assert r_sec.status_code == 201
+    assert r_sec.json()["section"] == "base_utente"
 

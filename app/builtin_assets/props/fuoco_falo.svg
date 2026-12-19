@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="fireGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fff09a" stop-opacity="0.95"/>
+      <stop offset="38%" stop-color="#ff8c24" stop-opacity="0.72"/>
+      <stop offset="72%" stop-color="#d93814" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#d93814" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="coreFlame" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fffbe0"/>
+      <stop offset="55%" stop-color="#ffbb33"/>
+      <stop offset="100%" stop-color="#e24a12"/>
+    </radialGradient>
+  </defs>
+  <!-- Alone luminoso caldo -->
+  <circle cx="256" cy="256" r="236" fill="url(#fireGlow)"/>
+  <!-- Anello di pietre del falò -->
+  <g fill="#6d7684" stroke="#262b33" stroke-width="6">
+    <ellipse cx="256" cy="112" rx="36" ry="24"/>
+    <ellipse cx="352" cy="146" rx="34" ry="24" transform="rotate(36 352 146)"/>
+    <ellipse cx="398" cy="240" rx="34" ry="24" transform="rotate(84 398 240)"/>
+    <ellipse cx="364" cy="342" rx="36" ry="24" transform="rotate(132 364 342)"/>
+    <ellipse cx="268" cy="396" rx="38" ry="24" transform="rotate(175 268 396)"/>
+    <ellipse cx="164" cy="364" rx="34" ry="24" transform="rotate(-138 164 364)"/>
+    <ellipse cx="114" cy="268" rx="34" ry="24" transform="rotate(-88 114 268)"/>
+    <ellipse cx="152" cy="162" rx="34" ry="24" transform="rotate(-40 152 162)"/>
+  </g>
+  <!-- Cenere e braci -->
+  <circle cx="256" cy="256" r="108" fill="#2d201c"/>
+  <circle cx="256" cy="256" r="88" fill="#6b1d0c" fill-opacity="0.75"/>
+  <!-- Ceppi incrociati -->
+  <g stroke="#29170c" stroke-width="6">
+    <rect x="134" y="236" width="244" height="40" rx="16" transform="rotate(34 256 256)" fill="#6e4223"/>
+    <rect x="134" y="236" width="244" height="40" rx="16" transform="rotate(-38 256 256)" fill="#5c351b"/>
+    <rect x="150" y="238" width="212" height="34" rx="14" transform="rotate(92 256 256)" fill="#4d2c15"/>
+  </g>
+  <!-- Fiamma centrale vista dall'alto -->
+  <path d="M256 154 C284 196 336 200 326 248 C350 278 320 330 274 328 C252 354 202 338 196 296 C164 274 178 218 214 208 C222 178 242 168 256 154 Z" fill="url(#coreFlame)"/>
+  <circle cx="256" cy="256" r="36" fill="#fff7cc" fill-opacity="0.9"/>
+  <!-- Scintille -->
+  <circle cx="192" cy="182" r="5" fill="#ffd970"/>
+  <circle cx="332" cy="192" r="4" fill="#ffb84d"/>
+  <circle cx="318" cy="336" r="5" fill="#ffd970"/>
+  <circle cx="184" cy="316" r="4" fill="#ff9d3b"/>
+</svg>

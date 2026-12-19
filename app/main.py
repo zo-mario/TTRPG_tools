@@ -64,6 +64,7 @@ def _resolve_runtime_paths() -> tuple[Path, Path]:
 
 BASE_DIR, APP_DIR = _resolve_runtime_paths()
 DEFAULT_ASSETS_DIR = BASE_DIR / "assets"
+DEFAULT_BUILTIN_ASSETS_DIR = APP_DIR / "builtin_assets"
 DEFAULT_STATE_FILE = BASE_DIR / "data" / "session_state.json"
 
 
@@ -83,6 +84,7 @@ def create_app(
     state_file: Path | None = None,
     campaigns_file: Path | None = None,
     on_shutdown: Callable[[], None] | None = None,
+    builtin_assets_dir: Path | None = DEFAULT_BUILTIN_ASSETS_DIR,
 ) -> FastAPI:
     """Costruisce l'istanza FastAPI con percorsi e callback configurabili."""
     resolved_assets = assets_dir or DEFAULT_ASSETS_DIR
@@ -99,7 +101,7 @@ def create_app(
     application.mount("/static", StaticFiles(directory=APP_DIR / "static"), name="static")
     templates = Jinja2Templates(directory=APP_DIR / "templates")
 
-    assets = AssetManager(resolved_assets)
+    assets = AssetManager(resolved_assets, builtin_root=builtin_assets_dir)
     store = StateStore(storage_path=resolved_state)
     store.reconcile_assets(assets)
 
@@ -212,6 +214,11 @@ def create_app(
     @application.delete("/api/assets/{category}/{asset_path:path}")
     async def delete_asset(category: AssetCategory, asset_path: str) -> dict:
         """Elimina un file immagine caricato localmente e riconcilia lo stato attivo."""
+        if assets.is_builtin(asset_path):
+            raise HTTPException(
+                status_code=403,
+                detail="Gli asset base inclusi nell'app sono protetti e non possono essere eliminati.",
+            )
         if not assets.delete_file(category, asset_path):
             raise HTTPException(status_code=404, detail="Immagine non trovata.")
         store.reconcile_assets(assets)
