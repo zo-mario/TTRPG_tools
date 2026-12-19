@@ -497,3 +497,181 @@ def test_corrupted_state_file_falls_back_cleanly(tmp_path: Path) -> None:
     state = TestClient(app).get("/api/state").json()["state"]
     assert state["mode"] == "fear"
     assert state["fear"]["count"] == 0
+
+
+def test_asset_subsections_and_props_category_security(tmp_path: Path) -> None:
+    client, assets_dir, _ = _make_client(tmp_path)
+
+    # Crea una sotto-sezione via API e aggiunge immagini in radice e in sottocartella
+    res_sec = client.post("/api/assets/sections", json={"name": "Cronache del Nord"})
+    assert res_sec.status_code == 201
+    slug = res_sec.json()["section"]
+    assert slug == "cronache_del_nord"
+
+    (assets_dir / "maps" / "base.png").write_bytes(PNG_HEADER)
+    (assets_dir / "maps" / slug / "cripta.webp").write_bytes(PNG_HEADER)
+    (assets_dir / "props" / slug / "altare.png").write_bytes(PNG_HEADER)
+
+    listing = client.get("/api/assets").json()
+    assert "base.png" in listing["maps"]
+    assert f"{slug}/cripta.webp" in listing["maps"]
+    assert f"{slug}/altare.png" in listing["props"]
+    assert slug in listing["all_sections"]
+
+    # Servizio file in sottocartella valido e blocco path traversal
+    assert client.get(f"/assets/maps/{slug}/cripta.webp").status_code == 200
+    assert client.get(f"/assets/props/{slug}/altare.png").status_code == 200
+    assert client.get(f"/assets/maps/{slug}/..%2F..%2F..%2Frun.py").status_code == 404
+    assert client.get("/assets/maps/a/b/c.png").status_code == 404
+
+
+def test_props_and_masks_sync_privacy_and_ws_move(tmp_path: Path) -> None:
+    client, assets_dir, state_file = _make_client(tmp_path)
+    (assets_dir / "props" / "porta.png").write_bytes(PNG_HEADER)
+
+    with (
+        client,
+        client.websocket_connect("/ws?role=display") as ws_display,
+        client.websocket_connect("/ws?role=gm") as ws_gm,
+    ):
+        ws_display.receive_json()
+        ws_gm.receive_json()
+
+        # Crea una porta visibile con immagine da assets/props/
+        r_door = client.post(
+            "/api/props",
+            json={
+                "name": "Porta Nord",
+                "category": "interactive",
+                "kind": "door",
+                "image": "porta.png",
+                "x": 0.3,
+                "y": 0.4,
+                "width_ft": 6,
+                "height_ft": 2.2,
+                "visible": True,
+            },
+        )
+        assert r_door.status_code == 201
+        door_id = r_door.json()["prop"]["id"]
+        d_msg = ws_display.receive_json()
+        ws_gm.receive_json()
+        assert len(d_msg["state"]["props"]) == 1
+        assert d_msg["state"]["props"][0]["image"] == "porta.png"
+
+        # Crea una trappola nascosta: invisibile su /display
+        r_trap = client.post(
+            "/api/props",
+            json={
+                "name": "Trappola",
+                "category": "interactive",
+                "kind": "trap",
+                "visible": False,
+            },
+        )
+        assert r_trap.status_code == 201
+        d_msg = ws_display.receive_json()
+        g_msg = ws_gm.receive_json()
+        assert len(d_msg["state"]["props"]) == 1
+        assert len(g_msg["state"]["props"]) == 2
+
+        # Apri la porta (cambio stato active=True)
+        r_open = client.patch(f"/api/props/{door_id}", json={"active": True, "rotation": 90})
+        assert r_open.status_code == 200
+        d_msg = ws_display.receive_json()
+        ws_gm.receive_json()
+        assert d_msg["state"]["props"][0]["active"] is True
+        assert d_msg["state"]["props"][0]["rotation"] == 90
+
+        # Streaming drag prop_move sul WebSocket GM
+        ws_gm.send_json({"type": "prop_move", "id": door_id, "x": 0.52, "y": 0.61, "persist": False})
+        assert ws_display.receive_json() == {"type": "prop_move", "id": door_id, "x": 0.52, "y": 0.61}
+
+        # Area mascherata coperta -> arriva al Display; una volta rivelata -> sparisce dal Display
+        r_mask = client.post(
+            "/api/masks",
+            json={"name": "Stanza Nord", "x": 0.1, "y": 0.1, "w": 0.4, "h": 0.4, "revealed": False},
+        )
+        assert r_mask.status_code == 201
+        mask_id = r_mask.json()["mask"]["id"]
+        d_msg = ws_display.receive_json()
+        ws_gm.receive_json()
+        assert len(d_msg["state"]["masks"]) == 1
+
+        r_rev = client.patch(f"/api/masks/{mask_id}", json={"revealed": True})
+        assert r_rev.status_code == 200
+        d_msg = ws_display.receive_json()
+        g_msg = ws_gm.receive_json()
+        assert len(d_msg["state"]["masks"]) == 0
+        assert len(g_msg["state"]["masks"]) == 1 and g_msg["state"]["masks"][0]["revealed"] is True
+
+    assert state_file.is_file()
+
+
+def test_campaigns_and_scenarios_save_switch_and_keep_pcs(tmp_path: Path) -> None:
+    client, assets_dir, state_file = _make_client(tmp_path)
+    (assets_dir / "maps" / "ponte.png").write_bytes(PNG_HEADER)
+
+    # Nella campagna predefinita imposta Paura=4, 1 PG e 1 Nemico + 1 Maschera + 1 Oggetto
+    client.patch("/api/fear", json={"count": 4})
+    client.put("/api/mode", json={"mode": "combat"})
+    client.put("/api/map", json={"combat_map": "ponte.png"})
+    client.post("/api/tokens", json={"name": "Lyra", "kind": "pg", "x": 0.2, "y": 0.2})
+    client.post("/api/tokens", json={"name": "Goblin", "kind": "enemy", "x": 0.8, "y": 0.8})
+    client.post("/api/props", json={"name": "Porta", "category": "interactive", "kind": "door"})
+    client.post("/api/masks", json={"name": "Cripta", "x": 0.5, "y": 0.0, "w": 0.5, "h": 0.5})
+
+    camps_before = client.get("/api/campaigns").json()
+    default_id = camps_before["active_campaign_id"]
+
+    # Salva scenario "Imboscata" dentro la campagna predefinita
+    r_sc = client.post(f"/api/campaigns/{default_id}/scenarios", json={"name": "Imboscata"})
+    assert r_sc.status_code == 201
+    sc_id = r_sc.json()["scenario"]["id"]
+
+    # Crea una seconda campagna vuota (salva automaticamente la prima!)
+    r_c2 = client.post("/api/campaigns", json={"name": "Ombre del Sud", "copy_current": False})
+    assert r_c2.status_code == 201
+    c2_id = r_c2.json()["campaign"]["id"]
+    assert (assets_dir / "maps" / c2_id).is_dir()
+    assert (assets_dir / "props" / c2_id).is_dir()
+
+    # Nella nuova campagna lo stato è pulito (Paura=0, 0 token)
+    st_c2 = client.get("/api/state").json()["state"]
+    assert st_c2["fear"]["count"] == 0
+    assert st_c2["tokens"] == []
+    client.patch("/api/fear", json={"count": 9})
+
+    # Torna alla prima campagna: ritrova Paura=4, Lyra, Goblin, Porta e Cripta
+    r_back = client.post(f"/api/campaigns/{default_id}/select")
+    assert r_back.status_code == 200
+    st_back = r_back.json()["state"]
+    assert st_back["fear"]["count"] == 4
+    assert len(st_back["tokens"]) == 2
+    assert len(st_back["props"]) == 1
+    assert len(st_back["masks"]) == 1
+
+    # Modifica il party (aggiunge nuovo PG "Kael", svuota i nemici e cambia mappa)
+    client.delete("/api/tokens")
+    client.post("/api/tokens", json={"name": "Kael", "kind": "pg", "x": 0.1, "y": 0.5})
+    client.delete("/api/props")
+    client.delete("/api/masks")
+
+    # Ricarica scenario "Imboscata" con keep_pcs=True: mantiene Kael + carica Goblin, Porta e Cripta
+    r_load = client.post(
+        f"/api/campaigns/{default_id}/scenarios/{sc_id}/load",
+        json={"keep_pcs": True},
+    )
+    assert r_load.status_code == 200
+    loaded_state = r_load.json()["state"]
+    names = [t["name"] for t in loaded_state["tokens"]]
+    assert "Kael" in names and "Goblin" in names and "Lyra" not in names
+    assert len(loaded_state["props"]) == 1
+    assert len(loaded_state["masks"]) == 1
+
+    # Verifica persistenza su riavvio
+    app_restarted = create_app(assets_dir=assets_dir, state_file=state_file)
+    c_restarted = TestClient(app_restarted)
+    camps_after = c_restarted.get("/api/campaigns").json()
+    assert len(camps_after["campaigns"]) == 2
+

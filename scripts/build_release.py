@@ -34,9 +34,10 @@ COME AVVIARE:
    finestra sul secondo monitor e premi F11 per lo schermo intero.
 
 DOVE METTERE LE IMMAGINI:
-- Sfondi narrativi    -> assets/backgrounds/
+- Sfondi narrativi    -> assets/backgrounds/ (o sottocartella campagna)
 - Mappe combattimento -> assets/maps/
 - Immagini token      -> assets/tokens/
+- Immagini ostacoli   -> assets/props/
 (Formati supportati: PNG, JPG, JPEG, WEBP, GIF, AVIF. Non serve riavviare.)
 
 PER CHIUDERE TUTTO:
@@ -67,7 +68,7 @@ def main() -> None:
     subprocess.run(cmd, cwd=ROOT_DIR, check=True)
 
     print("[2/3] Preparazione cartelle assets/, data/ e LEGGIMI.txt...")
-    for rel_dir in ("assets/backgrounds", "assets/maps", "assets/tokens", "data"):
+    for rel_dir in ("assets/backgrounds", "assets/maps", "assets/tokens", "assets/props", "data"):
         target = BUNDLE_DIR / rel_dir
         target.mkdir(parents=True, exist_ok=True)
         (target / ".gitkeep").write_text("", encoding="utf-8")

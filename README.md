@@ -21,15 +21,15 @@ Applicazione web locale, minimale e ad alto contrasto per gestire sessioni del T
   - *Solo Paura*, *Sfondo Narrativo* e *Mappa Combattimento*.
 - **Modalità Narrativa**:
   - Legge automaticamente le immagini (`PNG`, `JPG`, `JPEG`, `WEBP`, `GIF`, `AVIF`) da `assets/backgrounds/` senza riavviare il server, oppure mostra uno sfondo neutro scuro.
-- **Modalità Combattimento (Mappa, Token e Righello)**:
-  - Mappe da `assets/maps/` e **selettore visivo con anteprime circolari** per le immagini facciata token da `assets/tokens/`, oppure token personalizzati con **disegni/icone vettoriali SVG** (20 icone fantasy: spada, scudo, arco, magia, pugnale, bardo, foglia, sole, teschio, drago, artigli, ragno, spettro, corona, ascia, occhio, falò, forziere, stella, torre) o iniziali con distinzione **PG** vs **Nemici**.
-  - Spostamento fluido con **drag-and-drop** (o clic sulla mappa dopo aver selezionato un token).
-  - **Modifica dei token esistenti e proporzione reale con la mappa**: clicca un token sulla mappa o nell'elenco per cambiarne al volo la **taglia fisica** (*Piccolo* `3.5 ft / 1 m`, *Medio* `5 ft / 1.5 m`, *Grande* `10 ft / 3 m`, *Enorme* `15 ft / 4.5 m`, *Colossale* `20 ft / 6 m` o slider continuo), nome, tipo, colore, immagine e **status** (preset Daggerheart + status personalizzati). I token si ridimensionano automaticamente in proporzione esatta alla **Larghezza mappa** configurata (un token Medio misura sempre `1.5 m` / `5 ft` anche con il righello!).
-  - Toggle **Visibile / Nascosto** per singolo token (i token nascosti restano visibili semi-trasparenti solo al Master e non vengono nemmeno inviati allo schermo giocatori).
-  - **Strumento Misura Distanze (Righello)**: attiva `Misura distanza`, trascina tra due punti sulla mappa per leggere la distanza in `ft`, `m` o `quadretti` insieme alla fascia di portata **Daggerheart** (*Mischia*, *Molto Vicino*, *Vicino*, *Lontano*, *Molto Lontano*), con opzione per mostrarla ai giocatori o tenerla privata.
-  - **Coordinate normalizzate (`0.0`–`1.0`)**: token e misurazioni restano allineati su monitor con risoluzioni o proporzioni diverse.
-- **Persistenza automatica locale**:
-  - Lo stato della sessione (inclusi status, dimensioni token e scala mappa) viene salvato automaticamente in `data/session_state.json`.
+- **Modalità Combattimento (Mappa, Token, Ostacoli, Maschere e Righello)**:
+  - Mappe da `assets/maps/` e **selettore visivo con anteprime circolari** per le immagini facciata token da `assets/tokens/`, oppure token personalizzati con **disegni/icone vettoriali SVG** (20 icone fantasy) o iniziali con distinzione **PG** vs **Nemici**.
+  - **Ostacoli e Oggetti interagibili** (`assets/props/`): muri, pilastri, rocce, alberi, casse, acqua/fosse, porte (*Chiusa ↔ Aperta*), forzieri (*Chiuso ↔ Aperto*), leve (*Spenta ↔ Attiva*), trappole (*Armata ↔ Scattata*), fuochi/bracieri e portali — in scala reale con la mappa, ruotabili, trascinabili (con lucchetto *Blocca oggetti* durante il combattimento), con immagini opzionali da `assets/props/` e toggle *Visibile / Nascosto*.
+  - **Aree mascherate (stanze oscurate)**: disegna rettangoli opachi sopra la mappa per nascondere stanze non ancora esplorate (inclusi nemici e oggetti al loro interno) e rivelale ai giocatori con 1 clic.
+  - Spostamento fluido con **drag-and-drop** (streaming WebSocket + GPU `translate3d` su `/display`) e modifica al volo di **taglia fisica**, immagine, icona e **status** Daggerheart.
+  - Toggle **Visibile / Nascosto** per singolo token e **Strumento Misura Distanze (Righello)** con fasce Daggerheart (*Mischia*, *Molto Vicino*, *Vicino*, *Lontano*, *Molto Lontano*).
+- **Campagne salvate, Scenari e Sotto-sezioni asset**:
+  - Gestisci più **Campagne** (ciascuna con i propri Punti Paura, token, oggetti, maschere e scenari salvati in `data/campaigns.json`) e crea sottocartelle dedicate dentro `assets/` (`assets/maps/<campagna>/`, `assets/backgrounds/<campagna>/`, `assets/tokens/<campagna>/`, `assets/props/<campagna>/`).
+  - Salva e ricarica **Scenari** (singole scene/incontri preparati in anticipo) con opzione *"Mantieni i PG attuali della campagna"*.
 
 ---
 
@@ -113,9 +113,10 @@ Opzioni utili di `run.py`:
 
 Copia i tuoi file (`PNG`, `JPG`, `JPEG`, `WEBP`, `GIF`, `AVIF`) nelle cartelle locali dedicate:
 
-- **Sfondi narrativi** → `assets/backgrounds/`
-- **Mappe di combattimento** → `assets/maps/`
-- **Immagini opzionali dei token** → `assets/tokens/`
+- **Sfondi narrativi** → `assets/backgrounds/` (o `assets/backgrounds/<campagna>/`)
+- **Mappe di combattimento** → `assets/maps/` (o `assets/maps/<campagna>/`)
+- **Immagini opzionali dei token** → `assets/tokens/` (o `assets/tokens/<campagna>/`)
+- **Immagini ostacoli e oggetti** → `assets/props/` (o `assets/props/<campagna>/`)
 
 Non serve riavviare il server: la Console Master rileva automaticamente i nuovi file ogni pochi secondi (oppure clicca **"↻ Aggiorna file"**).
 
@@ -147,17 +148,19 @@ TTRPG_tools/
 │   └── build_release.py         # Compila dist/DaggerheartTable-Windows.zip
 ├── app/
 │   ├── main.py                  # Route FastAPI, API REST, WebSocket e servizio asset
-│   ├── models.py                # Modelli Pydantic (token, icone, status, scala, righello)
+│   ├── models.py                # Modelli Pydantic (token, oggetti, maschere, campagne, scenari)
+│   ├── campaigns.py             # Gestione e salvataggio atomico Campagne e Scenari
 │   ├── state.py                 # Gestione stato in memoria e salvataggio atomico JSON
-│   ├── assets.py                # Scansione sicura delle cartelle assets/
+│   ├── assets.py                # Scansione sicura assets/ con sottocartelle per campagna
 │   ├── ws_manager.py            # Gestione connessioni WebSocket GM / Display
 │   ├── templates/               # gm.html e display.html
 │   └── static/                  # style.css, token_icons.js, gm.js e display.js
 ├── assets/
-│   ├── backgrounds/             # Sfondi narrativi locali
-│   ├── maps/                    # Mappe combattimento locali
-│   └── tokens/                  # Immagini facciata token locali
-├── data/                        # Salvataggio locale session_state.json (ignorato da Git)
+│   ├── backgrounds/             # Sfondi narrativi locali (+ sottocartelle campagna)
+│   ├── maps/                    # Mappe combattimento locali (+ sottocartelle campagna)
+│   ├── tokens/                  # Immagini facciata token (+ sottocartelle campagna)
+│   └── props/                   # Immagini ostacoli e oggetti (+ sottocartelle campagna)
+├── data/                        # Salvataggi locali session_state.json e campaigns.json (ignorati da Git)
 ├── tests/                       # Test automatici pytest
 ├── pytest.ini                   # Configurazione pytest (pythonpath)
 ├── requirements.txt             # Dipendenze runtime minime e fissate
