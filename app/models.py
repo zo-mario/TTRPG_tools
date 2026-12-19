@@ -8,6 +8,8 @@ ViewMode = Literal["fear", "narrative", "combat"]
 FearSize = Literal["sm", "md", "lg"]
 TokenKind = Literal["pg", "enemy"]
 DistanceUnit = Literal["ft", "m", "sq"]
+PropCategory = Literal["obstacle", "interactive"]
+PropShape = Literal["rect", "circle"]
 
 MAX_TOKEN_STATUSES = 10
 MAX_STATUS_LENGTH = 24
@@ -39,6 +41,23 @@ ALLOWED_TOKEN_ICONS: frozenset[str] = frozenset(
     }
 )
 
+ALLOWED_PROP_KINDS: frozenset[str] = frozenset(
+    {
+        "wall",
+        "pillar",
+        "rock",
+        "tree",
+        "crate",
+        "water",
+        "door",
+        "chest",
+        "lever",
+        "trap",
+        "fire",
+        "portal",
+    }
+)
+
 
 def _validate_icon(value: str | None) -> str | None:
     """Verifica che il nome dell'icona appartenga al catalogo vettoriale supportato."""
@@ -47,6 +66,13 @@ def _validate_icon(value: str | None) -> str | None:
     normalized = value.strip().lower()
     if normalized not in ALLOWED_TOKEN_ICONS:
         raise ValueError(f"Icona token non valida: '{value}'.")
+    return normalized
+
+
+def _validate_prop_kind(value: str) -> str:
+    normalized = value.strip().lower()
+    if normalized not in ALLOWED_PROP_KINDS:
+        raise ValueError(f"Tipo oggetto/ostacolo non valido: '{value}'.")
     return normalized
 
 
@@ -70,14 +96,14 @@ def _clean_statuses(values: list[str]) -> list[str]:
 def _legacy_size_to_diameter_ft(legacy_size: float) -> float:
     """Converte la vecchia percentuale `size` (0.025..0.22) in diametro reale in piedi."""
     if legacy_size <= 0.05:
-        return 3.5  # Piccolo (~1 m)
+        return 3.5
     if legacy_size <= 0.08:
-        return 5.0  # Medio (~1.5 m)
+        return 5.0
     if legacy_size <= 0.11:
-        return 10.0  # Grande (~3 m)
+        return 10.0
     if legacy_size <= 0.15:
-        return 15.0  # Enorme (~4.5 m)
-    return 20.0  # Colossale (~6 m)
+        return 15.0
+    return 20.0
 
 
 class FearSettings(BaseModel):
@@ -143,6 +169,43 @@ class Token(BaseModel):
         return _clean_statuses(value)
 
 
+class MapProp(BaseModel):
+    """Ostacolo o oggetto interagibile posizionato sulla mappa in scala reale."""
+
+    id: str
+    name: str = Field(min_length=1, max_length=40)
+    category: PropCategory = "obstacle"
+    kind: str = "wall"
+    shape: PropShape = "rect"
+    color: str = Field(default="#64748b", pattern=r"^#[0-9a-fA-F]{6}$")
+    image: str | None = None
+    x: float = Field(default=0.5, ge=0.0, le=1.0)
+    y: float = Field(default=0.5, ge=0.0, le=1.0)
+    width_ft: float = Field(default=10.0, ge=1.0, le=120.0)
+    height_ft: float = Field(default=4.0, ge=1.0, le=120.0)
+    rotation: float = Field(default=0.0, ge=0.0, le=360.0)
+    active: bool = False
+    state_label: str = Field(default="", max_length=24)
+    visible: bool = True
+
+    @field_validator("kind")
+    @classmethod
+    def validate_kind(cls, value: str) -> str:
+        return _validate_prop_kind(value)
+
+
+class MapMask(BaseModel):
+    """Area rettangolare opaca per nascondere zone/stanze ancora non rivelate ai giocatori."""
+
+    id: str
+    name: str = Field(min_length=1, max_length=40)
+    x: float = Field(ge=0.0, le=1.0)
+    y: float = Field(ge=0.0, le=1.0)
+    w: float = Field(ge=0.01, le=1.0)
+    h: float = Field(ge=0.01, le=1.0)
+    revealed: bool = False
+
+
 class MapRuler(BaseModel):
     """Linea di misurazione distanza in coordinate normalizzate (0.0 - 1.0)."""
 
@@ -156,6 +219,7 @@ class MapRuler(BaseModel):
 class SessionState(BaseModel):
     """Stato completo della sessione sincronizzato tra GM e Schermo Giocatori."""
 
+    active_campaign_id: str | None = None
     mode: ViewMode = "fear"
     fear: FearSettings = Field(default_factory=FearSettings)
     background: str | None = None
@@ -169,6 +233,8 @@ class SessionState(BaseModel):
     map_scale_unit: DistanceUnit = "ft"
     ruler: MapRuler | None = None
     tokens: list[Token] = Field(default_factory=list)
+    props: list[MapProp] = Field(default_factory=list)
+    masks: list[MapMask] = Field(default_factory=list)
 
     def map_width_ft(self) -> float:
         """Restituisce la larghezza reale della mappa convertita in piedi."""
@@ -188,9 +254,11 @@ class SessionState(BaseModel):
         return self.model_dump()
 
     def to_display_payload(self) -> dict:
-        """Restituisce lo stato filtrato per i giocatori (solo token e righello visibili)."""
+        """Restituisce lo stato filtrato per i giocatori (solo elementi visibili e maschere attive)."""
         data = self.model_dump()
         data["tokens"] = [token for token in data["tokens"] if token["visible"]]
+        data["props"] = [prop for prop in data["props"] if prop["visible"]]
+        data["masks"] = [mask for mask in data["masks"] if not mask["revealed"]]
         if self.ruler is not None and not self.ruler.visible_to_players:
             data["ruler"] = None
         return data
@@ -201,18 +269,44 @@ class SessionState(BaseModel):
         return persisted.model_dump_json(indent=2)
 
 
+class Scenario(BaseModel):
+    """Scena o incontro salvato all'interno di una campagna."""
+
+    id: str
+    name: str = Field(min_length=1, max_length=60)
+    mode: ViewMode = "combat"
+    background: str | None = None
+    combat_map: str | None = None
+    map_scale_width: float = Field(default=120.0, gt=0.0, le=5000.0)
+    map_scale_unit: DistanceUnit = "ft"
+    tokens: list[Token] = Field(default_factory=list)
+    props: list[MapProp] = Field(default_factory=list)
+    masks: list[MapMask] = Field(default_factory=list)
+
+
+class Campaign(BaseModel):
+    """Campagna salvata con proprio stato, token, Paura e raccolta di scenari."""
+
+    id: str
+    name: str = Field(min_length=1, max_length=60)
+    state: SessionState = Field(default_factory=SessionState)
+    scenarios: list[Scenario] = Field(default_factory=list)
+
+
+class CampaignCollection(BaseModel):
+    """Archivio locale di tutte le campagne salvate (data/campaigns.json)."""
+
+    campaigns: list[Campaign] = Field(default_factory=list)
+
+
 # --- Modelli di input per le API REST della Console Master ---
 
 
 class FearDeltaRequest(BaseModel):
-    """Richiesta di incremento/decremento rapido dei Punti Paura."""
-
     delta: int = Field(ge=-20, le=20)
 
 
 class FearUpdateRequest(BaseModel):
-    """Aggiornamento parziale dei Punti Paura e delle opzioni di visualizzazione."""
-
     count: int | None = Field(default=None, ge=0, le=99)
     visible: bool | None = None
     size: FearSize | None = None
@@ -220,39 +314,27 @@ class FearUpdateRequest(BaseModel):
 
 
 class ModeUpdateRequest(BaseModel):
-    """Cambio rapido della modalità di visualizzazione attiva."""
-
     mode: ViewMode
 
 
 class BackgroundUpdateRequest(BaseModel):
-    """Selezione dello sfondo narrativo (None = sfondo neutro scuro)."""
-
     background: str | None = None
 
 
 class MapUpdateRequest(BaseModel):
-    """Selezione della mappa di combattimento (None = sfondo neutro scuro)."""
-
     combat_map: str | None = None
 
 
 class MapScaleUpdateRequest(BaseModel):
-    """Aggiornamento scala della mappa per distanze e proporzione token."""
-
     map_scale_width: float | None = Field(default=None, gt=0.0, le=5000.0)
     map_scale_unit: DistanceUnit | None = None
 
 
 class RulerUpdateRequest(BaseModel):
-    """Imposta o cancella (ruler=None) la misurazione attiva sulla mappa."""
-
     ruler: MapRuler | None = None
 
 
 class TokenCreateRequest(BaseModel):
-    """Dati per aggiungere un nuovo token sulla mappa."""
-
     name: str = Field(min_length=1, max_length=40)
     kind: TokenKind = "pg"
     color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
@@ -276,8 +358,6 @@ class TokenCreateRequest(BaseModel):
 
 
 class TokenUpdateRequest(BaseModel):
-    """Aggiornamento parziale di un token (posizione, diametro, icona, status, visibilità)."""
-
     name: str | None = Field(default=None, min_length=1, max_length=40)
     kind: TokenKind | None = None
     color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
@@ -293,7 +373,6 @@ class TokenUpdateRequest(BaseModel):
     persist: bool = True
 
     def is_position_only(self) -> bool:
-        """True se la richiesta modifica esclusivamente le coordinate (x, y)."""
         has_coords = self.x is not None or self.y is not None
         other_changed = any(
             [
@@ -322,3 +401,108 @@ class TokenUpdateRequest(BaseModel):
         if value is None:
             return None
         return _clean_statuses(value)
+
+
+class PropCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    category: PropCategory = "obstacle"
+    kind: str = "wall"
+    shape: PropShape = "rect"
+    color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    image: str | None = None
+    x: float = Field(default=0.5, ge=0.0, le=1.0)
+    y: float = Field(default=0.5, ge=0.0, le=1.0)
+    width_ft: float = Field(default=10.0, ge=1.0, le=120.0)
+    height_ft: float = Field(default=4.0, ge=1.0, le=120.0)
+    rotation: float = Field(default=0.0, ge=0.0, le=360.0)
+    active: bool = False
+    state_label: str = Field(default="", max_length=24)
+    visible: bool = True
+
+    @field_validator("kind")
+    @classmethod
+    def validate_kind(cls, value: str) -> str:
+        return _validate_prop_kind(value)
+
+
+class PropUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=40)
+    category: PropCategory | None = None
+    kind: str | None = None
+    shape: PropShape | None = None
+    color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    image: str | None = None
+    clear_image: bool = False
+    x: float | None = Field(default=None, ge=0.0, le=1.0)
+    y: float | None = Field(default=None, ge=0.0, le=1.0)
+    width_ft: float | None = Field(default=None, ge=1.0, le=120.0)
+    height_ft: float | None = Field(default=None, ge=1.0, le=120.0)
+    rotation: float | None = Field(default=None, ge=0.0, le=360.0)
+    active: bool | None = None
+    state_label: str | None = Field(default=None, max_length=24)
+    visible: bool | None = None
+    persist: bool = True
+
+    def is_position_only(self) -> bool:
+        has_coords = self.x is not None or self.y is not None
+        other_changed = any(
+            [
+                self.name is not None,
+                self.category is not None,
+                self.kind is not None,
+                self.shape is not None,
+                self.color is not None,
+                self.image is not None,
+                self.clear_image,
+                self.width_ft is not None,
+                self.height_ft is not None,
+                self.rotation is not None,
+                self.active is not None,
+                self.state_label is not None,
+                self.visible is not None,
+            ]
+        )
+        return has_coords and not other_changed
+
+    @field_validator("kind")
+    @classmethod
+    def validate_kind(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return _validate_prop_kind(value)
+
+
+class MaskCreateRequest(BaseModel):
+    name: str = Field(default="Area coperta", min_length=1, max_length=40)
+    x: float = Field(ge=0.0, le=1.0)
+    y: float = Field(ge=0.0, le=1.0)
+    w: float = Field(ge=0.01, le=1.0)
+    h: float = Field(ge=0.01, le=1.0)
+    revealed: bool = False
+
+
+class MaskUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=40)
+    x: float | None = Field(default=None, ge=0.0, le=1.0)
+    y: float | None = Field(default=None, ge=0.0, le=1.0)
+    w: float | None = Field(default=None, ge=0.01, le=1.0)
+    h: float | None = Field(default=None, ge=0.01, le=1.0)
+    revealed: bool | None = None
+
+
+class AssetSectionCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+
+
+class CampaignCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    copy_current: bool = False
+
+
+class ScenarioSaveRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    overwrite_id: str | None = None
+
+
+class ScenarioLoadRequest(BaseModel):
+    keep_pcs: bool = True

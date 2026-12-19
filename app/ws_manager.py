@@ -4,7 +4,7 @@ from typing import Literal
 
 from fastapi import WebSocket
 
-from app.models import MapRuler, SessionState, Token
+from app.models import MapProp, MapRuler, SessionState, Token
 
 ClientRole = Literal["gm", "display"]
 
@@ -60,6 +60,20 @@ class ConnectionManager:
         await self._send_raw_to_role("gm", message, exclude=exclude_gm)
         # Rispetta la privacy: i token nascosti non vengono mai inviati allo schermo giocatori
         if token.visible:
+            await self._send_raw_to_role("display", message)
+
+    async def broadcast_prop_move(
+        self, prop: MapProp, exclude_gm: WebSocket | None = None
+    ) -> None:
+        """Invia un aggiornamento leggero solo coordinate per un ostacolo/oggetto."""
+        message = {
+            "type": "prop_move",
+            "id": prop.id,
+            "x": prop.x,
+            "y": prop.y,
+        }
+        await self._send_raw_to_role("gm", message, exclude=exclude_gm)
+        if prop.visible:
             await self._send_raw_to_role("display", message)
 
     async def broadcast_ruler_move(
