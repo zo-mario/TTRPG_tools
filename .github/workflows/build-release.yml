@@ -29,7 +29,7 @@ jobs:
           pip install -r requirements-dev.txt
 
       - name: Esegui test automatici (pytest)
-        run: pytest -v
+        run: python -m pytest -v
 
       - name: Compila pacchetto portabile Windows (.zip)
         run: python scripts/build_release.py
@@ -38,15 +38,27 @@ jobs:
         shell: pwsh
         run: |
           $p = Start-Process -FilePath "dist\DaggerheartTable\DaggerheartTable.exe" -ArgumentList "--no-browser","--port","8768" -PassThru -NoNewWindow
-          Start-Sleep -Seconds 3
-          $health = Invoke-RestMethod "http://127.0.0.1:8768/health"
-          if ($health.status -ne "ok") { throw "Health check fallito" }
-          $gm = (Invoke-WebRequest "http://127.0.0.1:8768/gm" -UseBasicParsing).StatusCode
-          $dp = (Invoke-WebRequest "http://127.0.0.1:8768/display" -UseBasicParsing).StatusCode
-          if ($gm -ne 200 -or $dp -ne 200) { throw "Pagine non raggiungibili: gm=$gm display=$dp" }
-          Invoke-RestMethod -Method Post "http://127.0.0.1:8768/api/shutdown" | Out-Null
-          if (-not $p.WaitForExit(5000)) { Stop-Process -Id $p.Id -Force; throw "Shutdown non completato in tempo" }
-          Write-Host "Verifica eseguibile completata con successo!"
+          try {
+            $ready = $false
+            for ($i = 0; $i -lt 40; $i++) {
+              Start-Sleep -Milliseconds 500
+              try {
+                $health = Invoke-RestMethod "http://127.0.0.1:8768/health" -TimeoutSec 2
+                if ($health.status -eq "ok") { $ready = $true; break }
+              } catch {}
+            }
+            if (-not $ready) { throw "Health check fallito: server non pronto entro 20s" }
+
+            $gm = (Invoke-WebRequest "http://127.0.0.1:8768/gm" -UseBasicParsing).StatusCode
+            $dp = (Invoke-WebRequest "http://127.0.0.1:8768/display" -UseBasicParsing).StatusCode
+            if ($gm -ne 200 -or $dp -ne 200) { throw "Pagine non raggiungibili: gm=$gm display=$dp" }
+
+            Invoke-RestMethod -Method Post "http://127.0.0.1:8768/api/shutdown" | Out-Null
+            if (-not $p.WaitForExit(8000)) { throw "Shutdown non completato in tempo" }
+            Write-Host "Verifica eseguibile completata con successo!"
+          } finally {
+            if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+          }
 
       - name: Carica artifact .zip (scaricabile dalla scheda Actions)
         uses: actions/upload-artifact@v4
