@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>TTRPG Table — Console Master</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=8" />
+  <link rel="stylesheet" href="/static/css/style.css?v=9" />
 </head>
 <body class="gm-body">
   <!-- Barra superiore della Console Master -->
@@ -156,8 +156,12 @@
 
         <div class="control-stack">
           <label class="toggle-row">
+            <input id="init-combat-visible-toggle" type="checkbox" checked />
+            <span>Mostra Iniziativa in Mappa Combattimento</span>
+          </label>
+          <label class="toggle-row">
             <input id="init-visible-toggle" type="checkbox" checked />
-            <span>Mostra Iniziativa ai giocatori</span>
+            <span>Mostra anche in Narrativa / Attesa</span>
           </label>
         </div>
 
@@ -295,6 +299,10 @@
               <input id="show-grid-toggle" type="checkbox" />
               <span>Griglia 5 ft</span>
             </label>
+            <label id="init-combat-toolbar-wrap" class="toggle-row toggle-compact is-hidden" title="Mostra il tracker dell'iniziativa ai giocatori sopra la mappa combattimento">
+              <input id="show-init-combat-toggle" type="checkbox" checked />
+              <span>Iniziativa su mappa</span>
+            </label>
           </div>
 
           <div class="map-toolbar-group map-scale-group" title="Larghezza reale stimata della mappa per calcolare distanze e proporzioni di token e ostacoli">
@@ -313,6 +321,7 @@
               <option value="m">m</option>
               <option value="sq">quad.</option>
             </select>
+            <span id="map-scale-lock-badge" class="badge is-hidden" title="Scala preimpostata e bloccata per allineamento esatto alla griglia 5 ft">&#128274; Fissa</span>
           </div>
         </div>
 
@@ -477,6 +486,13 @@
                   <button type="button" class="btn btn-sm btn-secondary hp-delta-btn" data-delta="1">+1</button>
                   <button type="button" class="btn btn-sm btn-secondary hp-delta-btn" data-delta="5">+5</button>
                   <button type="button" class="btn btn-sm btn-secondary hp-delta-btn" data-delta="10">+10</button>
+                </div>
+                <div class="hp-quick-row">
+                  <span class="field-label">Iniziativa:</span>
+                  <input id="edit-token-init-input" type="number" min="-20" max="99" class="input gm-init-score-input" placeholder="10" aria-label="Valore iniziativa del token" />
+                  <button type="button" id="edit-token-init-add-btn" class="btn btn-primary btn-sm">+ Inserisci in iniziativa</button>
+                  <button type="button" id="edit-token-init-roll-btn" class="btn btn-secondary btn-sm" title="Tira 1d20 e inserisci/aggiorna in iniziativa">&#127922; 1d20</button>
+                  <button type="button" id="edit-token-init-remove-btn" class="btn btn-ghost btn-sm is-hidden">Rimuovi</button>
                 </div>
               </div>
 
@@ -974,7 +990,7 @@
     </div>
   </div>
 
-  <script src="/static/js/token_icons.js?v=8" defer></script>
-  <script src="/static/js/gm.js?v=8" defer></script>
+  <script src="/static/js/token_icons.js?v=9" defer></script>
+  <script src="/static/js/gm.js?v=9" defer></script>
 </body>
 </html>

@@ -1,27 +1,59 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1120" viewBox="0 0 1920 1120">
+  <!-- Radura nel Bosco: 24 x 14 quadretti da 5 ft (120 x 70 ft), cella esatta 80x80 px, senza griglia interna -->
   <defs>
-    <pattern id="grid" width="80" height="80" patternUnits="userSpaceOnUse">
-      <path d="M 80 0 L 0 0 0 80" fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="1"/>
-    </pattern>
+    <radialGradient id="gladeGrad" cx="50%" cy="50%" r="58%">
+      <stop offset="0%" stop-color="#3c5a37"/>
+      <stop offset="60%" stop-color="#294028"/>
+      <stop offset="100%" stop-color="#19281a"/>
+    </radialGradient>
+    <radialGradient id="dirtClearing" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#6b5842" stop-opacity="0.72"/>
+      <stop offset="70%" stop-color="#534535" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#534535" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="treeTop" cx="40%" cy="35%" r="60%">
+      <stop offset="0%" stop-color="#477a42"/>
+      <stop offset="65%" stop-color="#274b28"/>
+      <stop offset="100%" stop-color="#152b17"/>
+    </radialGradient>
   </defs>
-  <!-- Prato base scuro riposante -->
-  <rect width="1600" height="900" fill="#1d2b1f"/>
-  <!-- Sentiero in terra battuta -->
-  <path d="M-40 520 Q340 460 660 440 T1240 490 T1640 420" fill="none" stroke="#473a2b" stroke-width="140" stroke-linecap="round"/>
-  <path d="M-40 520 Q340 460 660 440 T1240 490 T1640 420" fill="none" stroke="#574735" stroke-width="96" stroke-linecap="round"/>
-  <!-- Radura centrale -->
-  <ellipse cx="800" cy="450" rx="340" ry="230" fill="#253626" opacity="0.65"/>
-  <!-- Rocce sparse -->
-  <ellipse cx="520" cy="280" rx="36" ry="26" fill="#4b5563"/>
-  <ellipse cx="1090" cy="640" rx="44" ry="30" fill="#4b5563"/>
-  <ellipse cx="1140" cy="665" rx="22" ry="18" fill="#64748b"/>
-  <!-- Chiome alberi ai bordi (vista dall'alto) -->
-  <g fill="#122115" stroke="#243f29" stroke-width="6">
-    <circle cx="110" cy="110" r="105"/><circle cx="290" cy="70" r="90"/><circle cx="490" cy="45" r="85"/>
-    <circle cx="1130" cy="55" r="95"/><circle cx="1340" cy="85" r="105"/><circle cx="1510" cy="140" r="110"/>
-    <circle cx="95" cy="790" r="110"/><circle cx="290" cy="835" r="95"/><circle cx="520" cy="865" r="85"/>
-    <circle cx="1180" cy="855" r="95"/><circle cx="1390" cy="810" r="105"/><circle cx="1535" cy="730" r="95"/>
+
+  <!-- Prato base della radura -->
+  <rect width="1920" height="1120" fill="url(#gladeGrad)"/>
+
+  <!-- Sentiero diagonale in terra battuta -->
+  <path d="M0 720 Q480 620 960 560 T1920 360" fill="none" stroke="#5c4b39" stroke-opacity="0.7" stroke-width="150" stroke-linecap="round"/>
+  <path d="M0 720 Q480 620 960 560 T1920 360" fill="none" stroke="#735f48" stroke-opacity="0.45" stroke-width="88" stroke-linecap="round"/>
+
+  <!-- Spiazzo centrale accampamento -->
+  <ellipse cx="960" cy="560" rx="340" ry="220" fill="url(#dirtClearing)"/>
+
+  <!-- Cerchio di pietre / vecchio falò al centro (cella 12,7 = 960,560) -->
+  <circle cx="960" cy="560" r="34" fill="#322823" stroke="#6d7684" stroke-width="6" stroke-dasharray="14 8"/>
+  <circle cx="960" cy="560" r="14" fill="#c2410c" fill-opacity="0.7"/>
+
+  <!-- Massi naturali di copertura (circa 1-2 quadretti) -->
+  <g fill="#6d7786" stroke="#282f3a" stroke-width="5">
+    <polygon points="590,340 680,320 715,385 655,425 580,395"/>
+    <polygon points="1220,710 1325,690 1360,765 1280,810 1205,775"/>
+    <polygon points="1310,255 1380,245 1410,305 1350,335 1295,300"/>
   </g>
-  <!-- Griglia tattica discreta -->
-  <rect width="1600" height="900" fill="url(#grid)"/>
+
+  <!-- Chiome degli alberi attorno ai bordi della radura -->
+  <g fill="url(#treeTop)" stroke="#0f2112" stroke-width="7">
+    <circle cx="160" cy="160" r="135"/>
+    <circle cx="400" cy="120" r="115"/>
+    <circle cx="720" cy="80" r="105"/>
+    <circle cx="1160" cy="80" r="110"/>
+    <circle cx="1520" cy="120" r="125"/>
+    <circle cx="1780" cy="180" r="135"/>
+
+    <circle cx="120" cy="440" r="110"/>
+    <circle cx="1820" cy="680" r="125"/>
+    <circle cx="1720" cy="960" r="135"/>
+    <circle cx="1440" cy="1040" r="115"/>
+    <circle cx="1040" cy="1060" r="100"/>
+    <circle cx="560" cy="1020" r="120"/>
+    <circle cx="200" cy="980" r="135"/>
+  </g>
 </svg>

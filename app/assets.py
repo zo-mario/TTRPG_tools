@@ -27,6 +27,21 @@ BUILTIN_EXTENSIONS: frozenset[str] = ALLOWED_EXTENSIONS | {".svg"}
 BUILTIN_SECTION: str = "base"
 VALID_CATEGORIES: tuple[AssetCategory, ...] = ("backgrounds", "maps", "tokens", "props")
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB per file immagine
+
+# Scala tattica preimpostata e bloccata per le mappe base (allineamento esatto alla griglia 5 ft)
+BUILTIN_MAP_PRESETS: dict[str, dict[str, float | int]] = {
+    "base/sala_dungeon.svg": {"width_ft": 100.0, "cols": 20, "rows": 12},
+    "base/ponte_fiume.svg": {"width_ft": 100.0, "cols": 20, "rows": 12},
+    "base/radura_bosco.svg": {"width_ft": 120.0, "cols": 24, "rows": 14},
+    "base/griglia_tattica.svg": {"width_ft": 100.0, "cols": 20, "rows": 12},
+}
+
+
+def get_builtin_map_preset(combat_map: str | None) -> dict[str, float | int] | None:
+    """Restituisce i metadati griglia/scala se la mappa è una mappa base con scala preimpostata."""
+    if not combat_map:
+        return None
+    return BUILTIN_MAP_PRESETS.get(combat_map)
 _SAFE_SLUG_RE = re.compile(r"[^a-z0-9_-]+")
 _SAFE_STEM_RE = re.compile(r"[^a-zA-Z0-9 _-]+")
 

@@ -33,6 +33,7 @@ const initNameInputEl = document.getElementById("init-name-input");
 const initKindSelectEl = document.getElementById("init-kind-select");
 const initScoreInputEl = document.getElementById("init-score-input");
 const gmInitListEl = document.getElementById("gm-init-list");
+const initCombatVisibleToggleEl = document.getElementById("init-combat-visible-toggle");
 const initVisibleToggleEl = document.getElementById("init-visible-toggle");
 const initSizeButtons = document.querySelectorAll(".init-size-btn");
 
@@ -74,8 +75,11 @@ const showTokenNamesToggleEl = document.getElementById("show-token-names-toggle"
 const rulerPublicToggleEl = document.getElementById("ruler-public-toggle");
 const gridToggleWrapEl = document.getElementById("grid-toggle-wrap");
 const showGridToggleEl = document.getElementById("show-grid-toggle");
+const initCombatToolbarWrapEl = document.getElementById("init-combat-toolbar-wrap");
+const showInitCombatToggleEl = document.getElementById("show-init-combat-toggle");
 const mapScaleWidthInputEl = document.getElementById("map-scale-width");
 const mapScaleUnitSelectEl = document.getElementById("map-scale-unit");
+const mapScaleLockBadgeEl = document.getElementById("map-scale-lock-badge");
 
 const gmMapStageEl = document.getElementById("gm-map-stage");
 const gmMapFrameEl = document.getElementById("gm-map-frame");
@@ -116,6 +120,10 @@ const editTokenHpCurEl = document.getElementById("edit-token-hp-cur");
 const editTokenHpMaxEl = document.getElementById("edit-token-hp-max");
 const editTokenHpTempEl = document.getElementById("edit-token-hp-temp");
 const editTokenAcEl = document.getElementById("edit-token-ac");
+const editTokenInitInputEl = document.getElementById("edit-token-init-input");
+const editTokenInitAddBtnEl = document.getElementById("edit-token-init-add-btn");
+const editTokenInitRollBtnEl = document.getElementById("edit-token-init-roll-btn");
+const editTokenInitRemoveBtnEl = document.getElementById("edit-token-init-remove-btn");
 const editActiveStatusesEl = document.getElementById("edit-active-statuses");
 const editPresetStatusesEl = document.getElementById("edit-preset-statuses");
 const editCustomStatusFormEl = document.getElementById("edit-custom-status-form");
@@ -539,6 +547,7 @@ function applySystemUi(systemId) {
   fearPanelEl.classList.toggle("is-hidden", !feats.fear_tracker);
   initiativePanelEl.classList.toggle("is-hidden", !feats.initiative_tracker);
   gridToggleWrapEl.classList.toggle("is-hidden", !feats.grid_overlay);
+  initCombatToolbarWrapEl.classList.toggle("is-hidden", !feats.initiative_tracker);
   editTokenDndSectionEl.classList.toggle("is-hidden", !feats.token_hp_ac);
   createTokenDndRowEl.classList.toggle("is-hidden", !feats.token_hp_ac);
 
@@ -2022,6 +2031,17 @@ function renderTokenEditor() {
   }
   editTokenHpDisplayEl.value = token.hp_display || "hidden";
 
+  // Aggiorna lo stato Iniziativa del token selezionato (D&D 5e)
+  const linkedInit =
+    currentState && currentState.initiative
+      ? (currentState.initiative.entries || []).find((e) => e.token_id === token.id) || null
+      : null;
+  if (document.activeElement !== editTokenInitInputEl) {
+    editTokenInitInputEl.value = linkedInit ? String(linkedInit.initiative) : "";
+  }
+  editTokenInitAddBtnEl.textContent = linkedInit ? "Aggiorna iniz." : "+ Inserisci in iniziativa";
+  editTokenInitRemoveBtnEl.classList.toggle("is-hidden", !linkedInit);
+
   const statuses = token.statuses || [];
   editActiveStatusesEl.innerHTML = "";
   if (statuses.length === 0) {
@@ -2146,6 +2166,31 @@ function renderTokenList(tokens) {
 
     const actions = document.createElement("div");
     actions.className = "token-row-actions";
+
+    if (currentState && currentState.game_system === "dnd5e") {
+      const linkedInit =
+        currentState.initiative && Array.isArray(currentState.initiative.entries)
+          ? currentState.initiative.entries.find((e) => e.token_id === token.id) || null
+          : null;
+      const initQuickBtn = document.createElement("button");
+      initQuickBtn.type = "button";
+      initQuickBtn.className = linkedInit ? "btn btn-sm btn-primary" : "btn btn-sm btn-secondary";
+      initQuickBtn.textContent = linkedInit ? `Iniz. ${linkedInit.initiative}` : "+ Iniz.";
+      initQuickBtn.title = linkedInit
+        ? "Già in iniziativa (clicca per impostare come turno attivo)"
+        : "Inserisci rapidamente questo token nell'iniziativa";
+      initQuickBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (linkedInit) {
+          sendApi("/api/initiative", "PATCH", { active_entry_id: linkedInit.id });
+        } else {
+          sendApi(`/api/initiative/from-token/${encodeURIComponent(token.id)}`, "POST", {
+            roll: token.kind === "enemy",
+          });
+        }
+      });
+      actions.appendChild(initQuickBtn);
+    }
 
     const nameVisBtn = document.createElement("button");
     nameVisBtn.type = "button";
@@ -2283,15 +2328,30 @@ function renderGridOnFrame(gridEl, frameEl, state) {
   const show = Boolean(state && state.show_grid && frameEl.clientWidth > 0);
   gridEl.classList.toggle("is-hidden", !show);
   if (!show) return;
-  const squaresAcross = Math.max(2, getMapWidthFt(state) / FEET_PER_SQUARE);
-  const cellPx = Math.max(6, frameEl.clientWidth / squaresAcross);
-  gridEl.style.backgroundSize = `${cellPx.toFixed(2)}px ${cellPx.toFixed(2)}px`;
+  const cols =
+    state.map_grid_cols && state.map_grid_cols > 0
+      ? state.map_grid_cols
+      : Math.max(2, getMapWidthFt(state) / FEET_PER_SQUARE);
+  const rows =
+    state.map_grid_rows && state.map_grid_rows > 0
+      ? state.map_grid_rows
+      : Math.max(2, cols / gmMapRatio);
+  gridEl.style.backgroundSize = `${(100 / cols).toFixed(6)}% ${(100 / rows).toFixed(6)}%`;
 }
 
 function renderInitiativePanel(state) {
-  const init = state.initiative || { round: 1, active_entry_id: null, visible: true, size: "md", entries: [] };
+  const init = state.initiative || {
+    round: 1,
+    active_entry_id: null,
+    visible: true,
+    show_in_combat: true,
+    size: "md",
+    entries: [],
+  };
   gmInitRoundEl.textContent = String(init.round || 1);
   initVisibleToggleEl.checked = init.visible !== false;
+  initCombatVisibleToggleEl.checked = init.show_in_combat !== false;
+  showInitCombatToggleEl.checked = init.show_in_combat !== false;
   initSizeButtons.forEach((btn) => {
     btn.classList.toggle("is-active", btn.dataset.size === (init.size || "md"));
   });
@@ -2438,7 +2498,16 @@ function renderPlayerPreview(state) {
   previewFearWidgetEl.classList.toggle("is-hidden", isDnd || !fear.visible);
   renderPreviewPips(fear.count, fear.show_pips);
 
-  const showPreviewInit = isDnd && init.visible && (visibleInitEntries.length > 0 || state.mode === "fear");
+  let showPreviewInit = false;
+  if (isDnd) {
+    if (state.mode === "combat") {
+      showPreviewInit = init.show_in_combat !== false && visibleInitEntries.length > 0;
+    } else if (state.mode === "narrative") {
+      showPreviewInit = init.visible !== false && visibleInitEntries.length > 0;
+    } else {
+      showPreviewInit = init.visible !== false;
+    }
+  }
   previewInitWidgetEl.classList.toggle("is-hidden", !showPreviewInit);
   if (showPreviewInit) {
     previewInitRoundEl.textContent = `R${init.round || 1}`;
@@ -2559,6 +2628,15 @@ function renderState(state, meta) {
 
   if (document.activeElement !== mapScaleWidthInputEl) {
     mapScaleWidthInputEl.value = String(state.map_scale_width || 120);
+  }
+  const scaleLocked = Boolean(state.map_scale_locked);
+  mapScaleWidthInputEl.disabled = scaleLocked;
+  mapScaleWidthInputEl.title = scaleLocked
+    ? `Scala preimpostata (${state.map_grid_cols}×${state.map_grid_rows} quad.) bloccata per allineamento esatto alla griglia 5 ft`
+    : "Larghezza reale stimata della mappa";
+  mapScaleLockBadgeEl.classList.toggle("is-hidden", !scaleLocked);
+  if (scaleLocked && state.map_grid_cols && state.map_grid_rows) {
+    mapScaleLockBadgeEl.textContent = `🔒 ${state.map_grid_cols}×${state.map_grid_rows}`;
   }
   mapScaleUnitSelectEl.value = state.map_scale_unit || "ft";
   showGridToggleEl.checked = Boolean(state.show_grid);
@@ -2702,6 +2780,12 @@ initAddFormEl.addEventListener("submit", (event) => {
 });
 initVisibleToggleEl.addEventListener("change", () => {
   sendApi("/api/initiative", "PATCH", { visible: initVisibleToggleEl.checked });
+});
+initCombatVisibleToggleEl.addEventListener("change", () => {
+  sendApi("/api/initiative", "PATCH", { show_in_combat: initCombatVisibleToggleEl.checked });
+});
+showInitCombatToggleEl.addEventListener("change", () => {
+  sendApi("/api/initiative", "PATCH", { show_in_combat: showInitCombatToggleEl.checked });
 });
 initSizeButtons.forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -3342,6 +3426,28 @@ document.querySelectorAll(".hp-delta-btn").forEach((btn) => {
       sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { hp_delta: delta });
     }
   });
+});
+
+// Inserimento/aggiornamento rapido del token selezionato nell'iniziativa
+editTokenInitAddBtnEl.addEventListener("click", () => {
+  const token = getSelectedToken();
+  if (!token) return;
+  const val = Number.parseInt(editTokenInitInputEl.value, 10);
+  const payload = Number.isNaN(val) ? { roll: token.kind === "enemy" } : { initiative: Math.max(-20, Math.min(99, val)) };
+  sendApi(`/api/initiative/from-token/${encodeURIComponent(token.id)}`, "POST", payload);
+});
+editTokenInitRollBtnEl.addEventListener("click", () => {
+  const token = getSelectedToken();
+  if (!token) return;
+  sendApi(`/api/initiative/from-token/${encodeURIComponent(token.id)}`, "POST", { roll: true });
+});
+editTokenInitRemoveBtnEl.addEventListener("click", () => {
+  const token = getSelectedToken();
+  if (!token || !currentState || !currentState.initiative) return;
+  const linked = (currentState.initiative.entries || []).find((e) => e.token_id === token.id);
+  if (linked) {
+    sendApi(`/api/initiative/entries/${encodeURIComponent(linked.id)}`, "DELETE");
+  }
 });
 
 editCustomStatusFormEl.addEventListener("submit", (event) => {

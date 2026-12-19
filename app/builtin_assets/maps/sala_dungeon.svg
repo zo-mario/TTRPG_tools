@@ -1,31 +1,90 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="960" viewBox="0 0 1600 960">
+  <!-- Sala Dungeon: 20 x 12 quadretti da 5 ft (100 x 60 ft), cella esatta 80x80 px, senza griglia interna -->
   <defs>
-    <pattern id="stones" width="80" height="80" patternUnits="userSpaceOnUse">
-      <rect width="80" height="80" fill="#20242e"/>
-      <path d="M 80 0 L 0 0 0 80" fill="none" stroke="#313747" stroke-width="2"/>
-      <rect x="4" y="4" width="72" height="72" fill="#252a36" opacity="0.45"/>
-    </pattern>
+    <radialGradient id="floorGlow" cx="50%" cy="50%" r="60%">
+      <stop offset="0%" stop-color="#3a414f"/>
+      <stop offset="65%" stop-color="#282e39"/>
+      <stop offset="100%" stop-color="#191d25"/>
+    </radialGradient>
+    <linearGradient id="wallGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#141821"/>
+      <stop offset="100%" stop-color="#0b0e14"/>
+    </linearGradient>
+    <radialGradient id="torchLight" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffb347" stop-opacity="0.34"/>
+      <stop offset="55%" stop-color="#ea580c" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#ea580c" stop-opacity="0"/>
+    </radialGradient>
   </defs>
-  <!-- Sfondo roccia esterna -->
-  <rect width="1600" height="900" fill="#0d0f14"/>
-  <!-- Sala principale e corridoi nord/sud/est/ovest -->
-  <rect x="240" y="140" width="1120" height="620" fill="url(#stones)" stroke="#475569" stroke-width="14"/>
-  <rect x="700" y="0" width="200" height="150" fill="url(#stones)" stroke="#475569" stroke-width="10"/>
-  <rect x="700" y="750" width="200" height="150" fill="url(#stones)" stroke="#475569" stroke-width="10"/>
-  <rect x="0" y="370" width="250" height="160" fill="url(#stones)" stroke="#475569" stroke-width="10"/>
-  <rect x="1350" y="370" width="250" height="160" fill="url(#stones)" stroke="#475569" stroke-width="10"/>
-  <!-- Copertura giunzioni corridoi -->
-  <rect x="706" y="128" width="188" height="28" fill="url(#stones)"/>
-  <rect x="706" y="744" width="188" height="28" fill="url(#stones)"/>
-  <rect x="230" y="376" width="26" height="148" fill="url(#stones)"/>
-  <rect x="1344" y="376" width="26" height="148" fill="url(#stones)"/>
-  <!-- Pilastri interni simmetrici -->
-  <g fill="#334155" stroke="#64748b" stroke-width="6">
-    <rect x="450" y="270" width="76" height="76" rx="6"/>
-    <rect x="1074" y="270" width="76" height="76" rx="6"/>
-    <rect x="450" y="554" width="76" height="76" rx="6"/>
-    <rect x="1074" y="554" width="76" height="76" rx="6"/>
+
+  <!-- Muri perimetrali spessi esattamente 1 quadretto (80 px) -->
+  <rect width="1600" height="960" fill="url(#wallGrad)"/>
+
+  <!-- Pavimento interno: da (80,80) a (1520,880) = 18 x 10 quadretti esatti -->
+  <rect x="80" y="80" width="1440" height="800" fill="url(#floorGlow)"/>
+
+  <!-- Variazioni di lastre in pietra (allineate a multipli di 80px senza disegnare una griglia) -->
+  <g fill="#202631" fill-opacity="0.45">
+    <rect x="160" y="160" width="160" height="160"/>
+    <rect x="480" y="240" width="240" height="80"/>
+    <rect x="960" y="160" width="160" height="160"/>
+    <rect x="1280" y="560" width="160" height="160"/>
+    <rect x="240" y="640" width="240" height="160"/>
+    <rect x="720" y="720" width="160" height="80"/>
   </g>
-  <!-- Cerchio runico centrale discreto -->
-  <circle cx="800" cy="450" r="115" fill="none" stroke="#6366f1" stroke-opacity="0.35" stroke-width="4" stroke-dasharray="14 8"/>
+  <g fill="#475063" fill-opacity="0.22">
+    <rect x="640" y="320" width="320" height="320"/>
+    <rect x="320" y="400" width="160" height="160"/>
+    <rect x="1120" y="400" width="160" height="160"/>
+  </g>
+
+  <!-- Tappeto / corsia centrale larga esattamente 2 quadretti (160 px: y=400..560) -->
+  <rect x="80" y="400" width="1440" height="160" fill="#4a1d24" fill-opacity="0.42"/>
+  <rect x="80" y="410" width="1440" height="4" fill="#b48a3e" fill-opacity="0.38"/>
+  <rect x="80" y="546" width="1440" height="4" fill="#b48a3e" fill-opacity="0.38"/>
+
+  <!-- Pedana rialzata centrale 4x4 quadretti (x=640..960, y=320..640) -->
+  <rect x="640" y="320" width="320" height="320" fill="#323947" stroke="#535d72" stroke-width="4"/>
+  <rect x="720" y="400" width="160" height="160" fill="#3d4658" stroke="#64748b" stroke-width="3"/>
+  <circle cx="800" cy="480" r="44" fill="none" stroke="#c99b42" stroke-opacity="0.45" stroke-width="3"/>
+
+  <!-- Aperture porte larghe esattamente 2 quadretti (160 px): Ovest, Est, Nord -->
+  <!-- Porta Ovest (x=0..80, y=400..560) -->
+  <rect x="0" y="400" width="80" height="160" fill="#2c3240"/>
+  <rect x="64" y="400" width="16" height="160" fill="#6b4423"/>
+  <!-- Porta Est (x=1520..1600, y=400..560) -->
+  <rect x="1520" y="400" width="80" height="160" fill="#2c3240"/>
+  <rect x="1520" y="400" width="16" height="160" fill="#6b4423"/>
+  <!-- Porta Nord (x=720..880, y=0..80) -->
+  <rect x="720" y="0" width="160" height="80" fill="#2c3240"/>
+  <rect x="720" y="64" width="160" height="16" fill="#6b4423"/>
+
+  <!-- Bordo interno delle mura (allineato a 80px) -->
+  <path d="M80 80 H720 M880 80 H1520 V400 M1520 560 V880 H80 V560 M80 400 V80" fill="none" stroke="#4c5569" stroke-width="6"/>
+
+  <!-- 4 Colonne quadrate 1x1 quadretto (80x80 px) posizionate esattamente nelle celle -->
+  <g fill="#495366" stroke="#181c24" stroke-width="5">
+    <rect x="320" y="240" width="80" height="80" rx="6"/>
+    <rect x="1200" y="240" width="80" height="80" rx="6"/>
+    <rect x="320" y="640" width="80" height="80" rx="6"/>
+    <rect x="1200" y="640" width="80" height="80" rx="6"/>
+  </g>
+  <g fill="#64748b" fill-opacity="0.45">
+    <rect x="334" y="254" width="52" height="52" rx="4"/>
+    <rect x="1214" y="254" width="52" height="52" rx="4"/>
+    <rect x="334" y="654" width="52" height="52" rx="4"/>
+    <rect x="1214" y="654" width="52" height="52" rx="4"/>
+  </g>
+
+  <!-- Bracieri accesi ai lati della pedana -->
+  <g>
+    <circle cx="560" cy="360" r="110" fill="url(#torchLight)"/>
+    <circle cx="1040" cy="360" r="110" fill="url(#torchLight)"/>
+    <circle cx="560" cy="600" r="110" fill="url(#torchLight)"/>
+    <circle cx="1040" cy="600" r="110" fill="url(#torchLight)"/>
+    <circle cx="560" cy="360" r="14" fill="#3a281d" stroke="#ff9838" stroke-width="4"/>
+    <circle cx="1040" cy="360" r="14" fill="#3a281d" stroke="#ff9838" stroke-width="4"/>
+    <circle cx="560" cy="600" r="14" fill="#3a281d" stroke="#ff9838" stroke-width="4"/>
+    <circle cx="1040" cy="600" r="14" fill="#3a281d" stroke="#ff9838" stroke-width="4"/>
+  </g>
 </svg>

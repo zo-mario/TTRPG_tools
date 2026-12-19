@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from pydantic import ValidationError
 
-from app.assets import AssetManager
+from app.assets import AssetManager, get_builtin_map_preset
 from app.models import (
     FearUpdateRequest,
     InitiativeEntry,
@@ -30,6 +30,7 @@ from app.models import (
     TokenUpdateRequest,
     ViewMode,
     mask_bbox_from_points,
+    preset_width_in_unit,
 )
 from app.systems import GameSystem
 
@@ -80,9 +81,21 @@ class StateStore:
     def set_on_save(self, callback: Callable[[SessionState], None] | None) -> None:
         self._on_save = callback
 
+    def _apply_builtin_map_scale(self) -> bool:
+        """Applica la larghezza preimpostata se la mappa attiva è una mappa base con griglia."""
+        preset = get_builtin_map_preset(self._state.combat_map)
+        if preset is None:
+            return False
+        expected = preset_width_in_unit(float(preset["width_ft"]), self._state.map_scale_unit)
+        if abs(self._state.map_scale_width - expected) > 1e-4:
+            self._state.map_scale_width = expected
+            return True
+        return False
+
     def replace_state(self, new_state: SessionState, persist: bool = True) -> SessionState:
         """Sostituisce l'intero stato attivo (cambio campagna o caricamento scenario)."""
         self._state = new_state
+        self._apply_builtin_map_scale()
         if persist:
             self.save()
         return self._state
@@ -108,6 +121,9 @@ class StateStore:
             if prop.image and not assets.exists("props", prop.image):
                 prop.image = None
                 changed = True
+
+        if self._apply_builtin_map_scale():
+            changed = True
 
         if changed:
             self.save()
@@ -168,10 +184,26 @@ class StateStore:
 
     def set_combat_map(self, combat_map: str | None) -> SessionState:
         self._state.combat_map = combat_map
+        self._apply_builtin_map_scale()
         self.save()
         return self._state
 
     def update_map_scale(self, payload: MapScaleUpdateRequest) -> SessionState:
+        preset = get_builtin_map_preset(self._state.combat_map)
+        if preset is not None:
+            if payload.map_scale_unit is not None:
+                self._state.map_scale_unit = payload.map_scale_unit
+                self._state.map_scale_width = preset_width_in_unit(
+                    float(preset["width_ft"]), self._state.map_scale_unit
+                )
+            elif payload.map_scale_width is not None:
+                raise ValueError(
+                    "La dimensione di questa mappa base è preimpostata e bloccata "
+                    "per mantenere l'allineamento perfetto con la griglia 5 ft."
+                )
+            self.save()
+            return self._state
+
         if payload.map_scale_width is not None:
             self._state.map_scale_width = round(payload.map_scale_width, 2)
         if payload.map_scale_unit is not None:
@@ -253,6 +285,9 @@ class StateStore:
 
         if payload.name is not None:
             token.name = payload.name.strip()
+            for entry in self._state.initiative.entries:
+                if entry.token_id == token.id:
+                    entry.name = token.name
         if payload.kind is not None:
             token.kind = payload.kind
         if payload.color is not None:
@@ -354,10 +389,53 @@ class StateStore:
                 init.active_entry_id = payload.active_entry_id
         if payload.visible is not None:
             init.visible = payload.visible
+        if payload.show_in_combat is not None:
+            init.show_in_combat = payload.show_in_combat
         if payload.size is not None:
             init.size = payload.size
         self.save()
         return self._state
+
+    def add_token_to_initiative(
+        self,
+        token_id: str,
+        initiative: int | None = None,
+        roll: bool = False,
+    ) -> InitiativeEntry | None:
+        """Inserisce rapidamente un token (PG o Nemico) della mappa nel tracker iniziativa."""
+        token = self._find_token(token_id)
+        if token is None:
+            return None
+
+        init = self._state.initiative
+        existing = next((e for e in init.entries if e.token_id == token.id), None)
+        if existing is not None:
+            if initiative is not None:
+                existing.initiative = initiative
+                self.sort_initiative()
+            elif roll:
+                existing.initiative = random.randint(1, 20)
+                self.sort_initiative()
+            return existing
+
+        if initiative is not None:
+            score = initiative
+        elif roll or token.kind == "enemy":
+            score = random.randint(1, 20)
+        else:
+            score = 10
+
+        entry = InitiativeEntry(
+            id=uuid4().hex[:10],
+            name=token.name,
+            kind=token.kind,
+            initiative=score,
+            token_id=token.id,
+            visible=token.visible,
+        )
+        init.entries.append(entry)
+        self.sort_initiative()
+        return entry
 
     def add_initiative_entry(self, payload: InitiativeEntryCreateRequest) -> InitiativeEntry:
         entry = InitiativeEntry(

@@ -1,10 +1,32 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="960" viewBox="0 0 1600 960">
+  <!-- Tavola Tattica Neutra: 20 x 12 quadretti da 5 ft (100 x 60 ft), cella esatta 80x80 px, senza griglia sovrapposta -->
   <defs>
-    <pattern id="majorGrid" width="80" height="80" patternUnits="userSpaceOnUse">
-      <path d="M 80 0 L 0 0 0 80" fill="none" stroke="#94a3b8" stroke-opacity="0.22" stroke-width="1.5"/>
-    </pattern>
+    <radialGradient id="slateBg" cx="50%" cy="50%" r="72%">
+      <stop offset="0%" stop-color="#1e2533"/>
+      <stop offset="70%" stop-color="#141924"/>
+      <stop offset="100%" stop-color="#0d1119"/>
+    </radialGradient>
   </defs>
-  <rect width="1600" height="900" fill="#131722"/>
-  <rect width="1600" height="900" fill="url(#majorGrid)"/>
-  <rect x="1" y="1" width="1598" height="898" fill="none" stroke="#475569" stroke-width="2"/>
+
+  <!-- Sfondo ardesia scuro riposante -->
+  <rect width="1600" height="960" fill="url(#slateBg)"/>
+
+  <!-- Cornice perimetrale e tacche discrete ogni 4 quadretti (320 px) che si allineano alla griglia CSS 5 ft -->
+  <rect x="4" y="4" width="1592" height="952" fill="none" stroke="#334155" stroke-width="4" stroke-opacity="0.65"/>
+
+  <!-- Marcatori a croce discreti ogni 4 quadretti (20 ft) per orientamento visivo senza mai creare doppie linee -->
+  <g stroke="#64748b" stroke-opacity="0.38" stroke-width="2" stroke-linecap="round">
+    <path d="M312 320 H328 M320 312 V328"/>
+    <path d="M632 320 H648 M640 312 V328"/>
+    <path d="M952 320 H968 M960 312 V328"/>
+    <path d="M1272 320 H1288 M1280 312 V328"/>
+
+    <path d="M312 640 H328 M320 632 V648"/>
+    <path d="M632 640 H648 M640 632 V648"/>
+    <path d="M952 640 H968 M960 632 V648"/>
+    <path d="M1272 640 H1288 M1280 632 V648"/>
+
+    <!-- Croce centrale (10, 6) -->
+    <path d="M788 480 H812 M800 468 V492" stroke="#94a3b8" stroke-opacity="0.45" stroke-width="2.5"/>
+  </g>
 </svg>

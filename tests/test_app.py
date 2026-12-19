@@ -1047,3 +1047,76 @@ def test_dnd5e_initiative_turns_privacy_and_hp_ac_filtering(tmp_path: Path) -> N
     assert restored["show_grid"] is False
     assert len(restored["initiative"]["entries"]) == 3
 
+
+def test_dnd5e_quick_token_initiative_combat_visibility_and_locked_builtin_map_scale(
+    tmp_path: Path,
+) -> None:
+    client, assets_dir, _ = _make_client(tmp_path)
+    (assets_dir / "maps" / "custom.png").write_bytes(PNG_HEADER)
+
+    client.post("/api/campaigns", json={"name": "Tavolo 5e", "game_system": "dnd5e"})
+
+    # 1. Inserimento rapido di singoli token (PG e Nemico) in iniziativa + sync nome
+    pg = client.post("/api/tokens", json={"name": "Elara", "kind": "pg"}).json()["token"]
+    enemy = client.post("/api/tokens", json={"name": "Orco", "kind": "enemy"}).json()["token"]
+
+    r1 = client.post(f"/api/initiative/from-token/{pg['id']}", json={"initiative": 18})
+    assert r1.status_code == 201
+    assert r1.json()["entry"]["initiative"] == 18
+
+    r2 = client.post(f"/api/initiative/from-token/{enemy['id']}", json={"roll": True})
+    assert r2.status_code == 201
+    assert 1 <= r2.json()["entry"]["initiative"] <= 20
+
+    # Chiamata ripetuta sullo stesso token aggiorna invece di duplicare
+    r1_upd = client.post(f"/api/initiative/from-token/{pg['id']}", json={"initiative": 21})
+    assert r1_upd.status_code == 201
+    entries = r1_upd.json()["state"]["initiative"]["entries"]
+    assert len(entries) == 2
+    assert entries[0]["token_id"] == pg["id"] and entries[0]["initiative"] == 21
+
+    # Rinominare il token aggiorna anche il nome nella voce iniziativa collegata
+    r_ren = client.patch(f"/api/tokens/{pg['id']}", json={"name": "Elara Stella"})
+    assert r_ren.status_code == 200
+    st_after = client.get("/api/state").json()["state"]
+    assert any(e["token_id"] == pg["id"] and e["name"] == "Elara Stella" for e in st_after["initiative"]["entries"])
+
+    # 2. Toggle dedicato show_in_combat
+    r_hide_combat = client.patch("/api/initiative", json={"show_in_combat": False})
+    assert r_hide_combat.status_code == 200
+    assert r_hide_combat.json()["state"]["initiative"]["show_in_combat"] is False
+    r_show_combat = client.patch("/api/initiative", json={"show_in_combat": True})
+    assert r_show_combat.json()["state"]["initiative"]["show_in_combat"] is True
+
+    # 3. Mappe base: scala preimpostata bloccata, cambio unità automatico, nessuna doppia griglia SVG
+    r_dungeon = client.put("/api/map", json={"combat_map": "base/sala_dungeon.svg"})
+    assert r_dungeon.status_code == 200
+    st_d = r_dungeon.json()["state"]
+    assert st_d["map_scale_locked"] is True
+    assert st_d["map_scale_width"] == 100.0
+    assert st_d["map_grid_cols"] == 20 and st_d["map_grid_rows"] == 12
+
+    # Tentativo di modificare manualmente la larghezza su mappa base -> bloccato (400)
+    assert client.patch("/api/map/scale", json={"map_scale_width": 250}).status_code == 400
+
+    # Cambio unità di misura consentito: converte automaticamente la larghezza bloccata
+    r_sq = client.patch("/api/map/scale", json={"map_scale_unit": "sq"})
+    assert r_sq.status_code == 200
+    assert r_sq.json()["state"]["map_scale_width"] == 20.0
+
+    # Passando a radura_bosco (24x14 quad.) la larghezza in quadretti si aggiorna a 24
+    r_wood = client.put("/api/map", json={"combat_map": "base/radura_bosco.svg"})
+    assert r_wood.status_code == 200
+    assert r_wood.json()["state"]["map_scale_width"] == 24.0
+    assert r_wood.json()["state"]["map_grid_cols"] == 24 and r_wood.json()["state"]["map_grid_rows"] == 14
+
+    # Passando a una mappa utente personalizzata la scala si sblocca
+    r_custom = client.put("/api/map", json={"combat_map": "custom.png"})
+    assert r_custom.json()["state"]["map_scale_locked"] is False
+    assert client.patch("/api/map/scale", json={"map_scale_width": 35}).status_code == 200
+
+    # Verifica che nessuna mappa base abbia una griglia SVG interna sovrapposta
+    for name in ("sala_dungeon.svg", "ponte_fiume.svg", "radura_bosco.svg", "griglia_tattica.svg"):
+        svg_text = client.get(f"/assets/maps/base/{name}").text
+        assert 'id="grid"' not in svg_text
+

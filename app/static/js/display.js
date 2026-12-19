@@ -305,15 +305,40 @@ function renderFear(state) {
 
 function renderInitiative(state) {
   const isDnd = state.game_system === "dnd5e";
-  const init = state.initiative || { round: 1, active_entry_id: null, visible: false, size: "md", entries: [] };
-  const sig = JSON.stringify([isDnd, init.round, init.active_entry_id, init.visible, init.size, init.entries]);
+  const init = state.initiative || {
+    round: 1,
+    active_entry_id: null,
+    visible: false,
+    show_in_combat: true,
+    size: "md",
+    entries: [],
+  };
+  const sig = JSON.stringify([
+    isDnd,
+    state.mode,
+    init.round,
+    init.active_entry_id,
+    init.visible,
+    init.show_in_combat !== false,
+    init.size,
+    init.entries,
+  ]);
   if (sig === lastInitSignature) {
     return;
   }
   lastInitSignature = sig;
 
   const entries = init.entries || [];
-  const shouldShow = isDnd && init.visible && (entries.length > 0 || state.mode === "fear");
+  let shouldShow = false;
+  if (isDnd) {
+    if (state.mode === "combat") {
+      shouldShow = init.show_in_combat !== false && entries.length > 0;
+    } else if (state.mode === "narrative") {
+      shouldShow = init.visible !== false && entries.length > 0;
+    } else {
+      shouldShow = init.visible !== false;
+    }
+  }
   initWidgetEl.classList.toggle("is-hidden", !shouldShow);
   if (!shouldShow) {
     return;
@@ -365,9 +390,15 @@ function renderGridOverlay(state) {
   if (!show) {
     return;
   }
-  const squaresAcross = Math.max(2, getMapWidthFt(state) / FEET_PER_SQUARE);
-  const cellPx = Math.max(8, frameWidth / squaresAcross);
-  gridLayerEl.style.backgroundSize = `${cellPx.toFixed(2)}px ${cellPx.toFixed(2)}px`;
+  const cols =
+    state.map_grid_cols && state.map_grid_cols > 0
+      ? state.map_grid_cols
+      : Math.max(2, getMapWidthFt(state) / FEET_PER_SQUARE);
+  const rows =
+    state.map_grid_rows && state.map_grid_rows > 0
+      ? state.map_grid_rows
+      : Math.max(2, cols / currentMapRatio);
+  gridLayerEl.style.backgroundSize = `${(100 / cols).toFixed(6)}% ${(100 / rows).toFixed(6)}%`;
 }
 
 function renderNarrativeScene(state) {

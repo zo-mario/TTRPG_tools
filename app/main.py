@@ -36,6 +36,7 @@ from app.models import (
     GameSystemUpdateRequest,
     InitiativeEntryCreateRequest,
     InitiativeEntryUpdateRequest,
+    InitiativeFromTokenRequest,
     InitiativeImportRequest,
     InitiativeSettingsUpdateRequest,
     MapOptionsUpdateRequest,
@@ -376,7 +377,10 @@ def create_app(
 
     @application.patch("/api/map/scale")
     async def update_map_scale(payload: MapScaleUpdateRequest) -> dict:
-        store.update_map_scale(payload)
+        try:
+            store.update_map_scale(payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         await ws_manager.broadcast_state(store.state)
         return {"state": store.state.to_gm_payload()}
 
@@ -437,6 +441,21 @@ def create_app(
         store.import_tokens_to_initiative(roll_enemies=payload.roll_enemies)
         await ws_manager.broadcast_state(store.state)
         return {"state": store.state.to_gm_payload()}
+
+    @application.post("/api/initiative/from-token/{token_id}", status_code=201)
+    async def add_token_to_initiative(
+        token_id: str,
+        payload: InitiativeFromTokenRequest = InitiativeFromTokenRequest(),
+    ) -> dict:
+        entry = store.add_token_to_initiative(
+            token_id=token_id,
+            initiative=payload.initiative,
+            roll=payload.roll,
+        )
+        if entry is None:
+            raise HTTPException(status_code=404, detail="Token non trovato.")
+        await ws_manager.broadcast_state(store.state)
+        return {"entry": entry.model_dump(), "state": store.state.to_gm_payload()}
 
     @application.post("/api/initiative/sort")
     async def sort_initiative_entries() -> dict:

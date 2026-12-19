@@ -1831,16 +1831,22 @@ body {
   color: #fecaca;
 }
 
-/* Griglia tattica opzionale 5 ft (puro CSS, nessun nodo DOM extra) */
+/* Griglia tattica opzionale 5 ft (allineata in percentuale esatta, zero slittamento) */
 .grid-overlay {
   position: absolute;
   inset: 0;
   z-index: 4;
   pointer-events: none;
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.16) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.16) 1px, transparent 1px);
+    linear-gradient(to right, rgba(255, 255, 255, 0.2) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.2) 1px, transparent 1px);
   background-position: top left;
+  box-shadow: inset -1px -1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.input:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 /* Evidenziazione token del turno attivo (D&D 5e) */

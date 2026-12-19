@@ -4,6 +4,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.assets import get_builtin_map_preset
 from app.systems import DEFAULT_GAME_SYSTEM, GameSystem
 
 ViewMode = Literal["fear", "narrative", "combat"]
@@ -126,6 +127,15 @@ def _clean_statuses(values: list[str]) -> list[str]:
         if len(cleaned) >= MAX_TOKEN_STATUSES:
             break
     return cleaned
+
+
+def preset_width_in_unit(width_ft: float, unit: DistanceUnit) -> float:
+    """Converte la larghezza reale (in piedi) di una mappa preimpostata nell'unità scelta."""
+    if unit == "sq":
+        return round(width_ft / FEET_PER_SQUARE, 2)
+    if unit == "m":
+        return round(width_ft / FEET_PER_METER, 2)
+    return round(width_ft, 2)
 
 
 def compute_hp_status_label(hp_current: int | None, hp_max: int | None) -> str | None:
@@ -299,6 +309,7 @@ class InitiativeState(BaseModel):
     round: int = Field(default=1, ge=1, le=999)
     active_entry_id: str | None = None
     visible: bool = True
+    show_in_combat: bool = True
     size: FearSize = "md"
     entries: list[InitiativeEntry] = Field(default_factory=list)
 
@@ -343,6 +354,11 @@ class SessionState(BaseModel):
     def to_gm_payload(self) -> dict:
         """Restituisce lo stato completo destinato alla Console Master."""
         data = self.model_dump()
+        preset = get_builtin_map_preset(self.combat_map)
+        data["map_scale_locked"] = preset is not None
+        data["map_grid_cols"] = int(preset["cols"]) if preset else None
+        data["map_grid_rows"] = int(preset["rows"]) if preset else None
+
         active_token_id = None
         if self.initiative.active_entry_id:
             for entry in self.initiative.entries:
@@ -355,6 +371,10 @@ class SessionState(BaseModel):
     def to_display_payload(self) -> dict:
         """Restituisce lo stato filtrato per i giocatori (privacy su nemici nascosti, PF e CA)."""
         data = self.model_dump()
+        preset = get_builtin_map_preset(self.combat_map)
+        data["map_scale_locked"] = preset is not None
+        data["map_grid_cols"] = int(preset["cols"]) if preset else None
+        data["map_grid_rows"] = int(preset["rows"]) if preset else None
         hidden_token_ids = {t.id for t in self.tokens if not t.visible}
 
         # Filtra i token visibili e applica la privacy su CA e PF in base a hp_display
@@ -725,7 +745,13 @@ class InitiativeSettingsUpdateRequest(BaseModel):
     active_entry_id: str | None = None
     clear_active: bool = False
     visible: bool | None = None
+    show_in_combat: bool | None = None
     size: FearSize | None = None
+
+
+class InitiativeFromTokenRequest(BaseModel):
+    initiative: int | None = Field(default=None, ge=-20, le=99)
+    roll: bool = False
 
 
 class InitiativeEntryCreateRequest(BaseModel):
