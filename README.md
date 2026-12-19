@@ -147,13 +147,3 @@ TTRPG_tools/
 ├── requirements.txt             # Dipendenze runtime minime e fissate
 └── requirements-dev.txt         # Dipendenze opzionali per i test (pytest, httpx)
 ```
-
----
-
-## Collegare e caricare il repository su GitHub
-
-```powershell
-git remote add origin https://github.com/<TUO-UTENTE>/<NOME-REPO>.git
-git branch -M main
-git push -u origin main
-```
