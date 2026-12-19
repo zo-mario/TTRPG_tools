@@ -142,6 +142,7 @@ class Token(BaseModel):
         description="Diametro fisico del token in piedi (Medio = 5 ft / ~1.5 m)",
     )
     visible: bool = True
+    show_name: bool = True
     statuses: list[str] = Field(default_factory=list)
 
     @model_validator(mode="before")
@@ -187,6 +188,7 @@ class MapProp(BaseModel):
     active: bool = False
     state_label: str = Field(default="", max_length=24)
     visible: bool = True
+    show_name: bool = False
 
     @field_validator("kind")
     @classmethod
@@ -334,6 +336,7 @@ class MapScaleUpdateRequest(BaseModel):
 
 class MapOptionsUpdateRequest(BaseModel):
     show_token_names: bool | None = None
+    show_prop_names: bool | None = None
 
 
 class RulerUpdateRequest(BaseModel):
@@ -350,6 +353,7 @@ class TokenCreateRequest(BaseModel):
     y: float = Field(default=0.5, ge=0.0, le=1.0)
     diameter_ft: float = Field(default=5.0, ge=1.0, le=60.0)
     visible: bool = True
+    show_name: bool | None = None
     statuses: list[str] = Field(default_factory=list)
 
     @field_validator("icon")
@@ -375,6 +379,7 @@ class TokenUpdateRequest(BaseModel):
     y: float | None = Field(default=None, ge=0.0, le=1.0)
     diameter_ft: float | None = Field(default=None, ge=1.0, le=60.0)
     visible: bool | None = None
+    show_name: bool | None = None
     statuses: list[str] | None = None
     persist: bool = True
 
@@ -391,6 +396,7 @@ class TokenUpdateRequest(BaseModel):
                 self.clear_image,
                 self.diameter_ft is not None,
                 self.visible is not None,
+                self.show_name is not None,
                 self.statuses is not None,
             ]
         )
@@ -424,6 +430,7 @@ class PropCreateRequest(BaseModel):
     active: bool = False
     state_label: str = Field(default="", max_length=24)
     visible: bool = True
+    show_name: bool = False
 
     @field_validator("kind")
     @classmethod
@@ -447,6 +454,7 @@ class PropUpdateRequest(BaseModel):
     active: bool | None = None
     state_label: str | None = Field(default=None, max_length=24)
     visible: bool | None = None
+    show_name: bool | None = None
     persist: bool = True
 
     def is_position_only(self) -> bool:
@@ -466,6 +474,7 @@ class PropUpdateRequest(BaseModel):
                 self.active is not None,
                 self.state_label is not None,
                 self.visible is not None,
+                self.show_name is not None,
             ]
         )
         return has_coords and not other_changed

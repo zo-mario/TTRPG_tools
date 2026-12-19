@@ -69,6 +69,7 @@ const editorDeselectBtnEl = document.getElementById("editor-deselect-btn");
 const editTokenNameEl = document.getElementById("edit-token-name");
 const editTokenKindEl = document.getElementById("edit-token-kind");
 const editTokenColorEl = document.getElementById("edit-token-color");
+const editTokenShowNameEl = document.getElementById("edit-token-show-name");
 const editTokenImagePickerEl = document.getElementById("edit-token-image-picker");
 const editTokenImagesCountEl = document.getElementById("edit-token-images-count");
 const tokenSectionFilterEditEl = document.getElementById("token-section-filter-edit");
@@ -102,6 +103,7 @@ const propEditorDeselectBtnEl = document.getElementById("prop-editor-deselect-bt
 const editPropNameEl = document.getElementById("edit-prop-name");
 const editPropShapeEl = document.getElementById("edit-prop-shape");
 const editPropColorEl = document.getElementById("edit-prop-color");
+const editPropShowNameEl = document.getElementById("edit-prop-show-name");
 const editPropWidthEl = document.getElementById("edit-prop-width");
 const editPropHeightEl = document.getElementById("edit-prop-height");
 const editPropRotationEl = document.getElementById("edit-prop-rotation");
@@ -124,6 +126,7 @@ const createPropImagePickerEl = document.getElementById("create-prop-image-picke
 const createPropImagesCountEl = document.getElementById("create-prop-images-count");
 const propSectionFilterCreateEl = document.getElementById("prop-section-filter-create");
 const propHiddenCheckboxEl = document.getElementById("prop-hidden-checkbox");
+const propShowNameCheckboxEl = document.getElementById("prop-show-name-checkbox");
 const propListEl = document.getElementById("prop-list");
 const propCountEl = document.getElementById("prop-count");
 
@@ -1177,6 +1180,7 @@ function buildPropElement(prop, interactive) {
   const el = document.createElement("div");
   el.className = `map-prop kind-${prop.kind}`;
   if (prop.active) el.classList.add("is-active-state");
+  if (!prop.show_name) el.classList.add("is-name-hidden");
   el.dataset.propId = prop.id;
   el.style.left = `${prop.x * 100}%`;
   el.style.top = `${prop.y * 100}%`;
@@ -1215,23 +1219,21 @@ function buildPropElement(prop, interactive) {
   }
 
   const stateText = window.getPropStateText(prop);
-  if (interactive || prop.category === "interactive" || stateText) {
-    const labelWrap = document.createElement("div");
-    labelWrap.className = "prop-label-wrap";
+  const labelWrap = document.createElement("div");
+  labelWrap.className = "prop-label-wrap";
 
-    const nameTag = document.createElement("span");
-    nameTag.className = "prop-name-tag";
-    nameTag.textContent = prop.name;
-    labelWrap.appendChild(nameTag);
+  const nameTag = document.createElement("span");
+  nameTag.className = "prop-name-tag";
+  nameTag.textContent = prop.name;
+  labelWrap.appendChild(nameTag);
 
-    if (stateText) {
-      const stateTag = document.createElement("span");
-      stateTag.className = "prop-state-tag";
-      stateTag.textContent = stateText;
-      labelWrap.appendChild(stateTag);
-    }
-    el.appendChild(labelWrap);
+  if (stateText) {
+    const stateTag = document.createElement("span");
+    stateTag.className = "prop-state-tag";
+    stateTag.textContent = stateText;
+    labelWrap.appendChild(stateTag);
   }
+  el.appendChild(labelWrap);
 
   if (interactive) {
     attachPropDragHandlers(el, prop.id);
@@ -1325,6 +1327,7 @@ function renderPropEditor() {
   }
   editPropShapeEl.value = prop.shape || "rect";
   editPropColorEl.value = prop.color;
+  editPropShowNameEl.checked = Boolean(prop.show_name);
   editPropWidthEl.value = String(prop.width_ft);
   editPropHeightEl.value = String(prop.height_ft);
   editPropRotationEl.value = String(prop.rotation || 0);
@@ -1395,6 +1398,16 @@ function renderPropList(props) {
     const actions = document.createElement("div");
     actions.className = "token-row-actions";
 
+    const nameVisBtn = document.createElement("button");
+    nameVisBtn.type = "button";
+    nameVisBtn.className = prop.show_name ? "btn btn-sm btn-primary" : "btn btn-sm btn-ghost";
+    nameVisBtn.textContent = "Nome";
+    nameVisBtn.title = "Mostra o nascondi il nome/stato di questo singolo oggetto a schermo";
+    nameVisBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      sendApi(`/api/props/${encodeURIComponent(prop.id)}`, "PATCH", { show_name: !prop.show_name });
+    });
+
     const toggleBtn = document.createElement("button");
     toggleBtn.type = "button";
     toggleBtn.className = prop.active ? "btn btn-sm btn-primary" : "btn btn-sm btn-secondary";
@@ -1424,7 +1437,7 @@ function renderPropList(props) {
       sendApi(`/api/props/${encodeURIComponent(prop.id)}`, "DELETE");
     });
 
-    actions.append(toggleBtn, visBtn, delBtn);
+    actions.append(nameVisBtn, toggleBtn, visBtn, delBtn);
     row.append(info, actions);
 
     row.addEventListener("click", () => {
@@ -1446,6 +1459,7 @@ function renderPropList(props) {
 function buildTokenElement(token, interactive) {
   const el = document.createElement("div");
   el.className = `map-token kind-${token.kind}`;
+  if (token.show_name === false) el.classList.add("is-name-hidden");
   el.dataset.tokenId = token.id;
   el.style.left = `${token.x * 100}%`;
   el.style.top = `${token.y * 100}%`;
@@ -1614,6 +1628,7 @@ function renderTokenEditor() {
   }
   editTokenKindEl.value = token.kind;
   editTokenColorEl.value = token.color;
+  editTokenShowNameEl.checked = token.show_name !== false;
   renderTokenImagePickers();
 
   buildIconPicker(editTokenIconPickerEl, token.image ? null : token.icon, (iconId) => {
@@ -1747,6 +1762,18 @@ function renderTokenList(tokens) {
     const actions = document.createElement("div");
     actions.className = "token-row-actions";
 
+    const nameVisBtn = document.createElement("button");
+    nameVisBtn.type = "button";
+    nameVisBtn.className = token.show_name !== false ? "btn btn-sm btn-primary" : "btn btn-sm btn-ghost";
+    nameVisBtn.textContent = "Nome";
+    nameVisBtn.title = "Mostra o nascondi il nome di questo singolo token a schermo";
+    nameVisBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", {
+        show_name: token.show_name === false,
+      });
+    });
+
     const visBtn = document.createElement("button");
     visBtn.type = "button";
     visBtn.className = token.visible ? "btn btn-sm btn-secondary" : "btn btn-sm btn-vis-hidden";
@@ -1768,7 +1795,7 @@ function renderTokenList(tokens) {
       sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "DELETE");
     });
 
-    actions.append(visBtn, delBtn);
+    actions.append(nameVisBtn, visBtn, delBtn);
     row.append(info, actions);
 
     row.addEventListener("click", () => {
@@ -1888,7 +1915,6 @@ function renderGmCombatBoard(state) {
   }
 
   if (!draggingToken) {
-    gmTokenLayerEl.classList.toggle("hide-token-names", state.show_token_names === false);
     gmTokenLayerEl.innerHTML = "";
     (state.tokens || []).forEach((token) => {
       gmTokenLayerEl.appendChild(buildTokenElement(token, true));
@@ -2038,7 +2064,17 @@ function renderState(state, meta) {
     mapScaleWidthInputEl.value = String(state.map_scale_width || 120);
   }
   mapScaleUnitSelectEl.value = state.map_scale_unit || "ft";
-  showTokenNamesToggleEl.checked = state.show_token_names !== false;
+
+  // Aggiorna la checkbox globale (spuntata se tutti accesi, indeterminata se misti)
+  const tokensList = state.tokens || [];
+  if (tokensList.length === 0) {
+    showTokenNamesToggleEl.indeterminate = false;
+    showTokenNamesToggleEl.checked = state.show_token_names !== false;
+  } else {
+    const visibleNames = tokensList.filter((t) => t.show_name !== false).length;
+    showTokenNamesToggleEl.indeterminate = visibleNames > 0 && visibleNames < tokensList.length;
+    showTokenNamesToggleEl.checked = visibleNames === tokensList.length;
+  }
 
   renderBackgroundsGrid();
   renderMapSelect();
@@ -2427,6 +2463,10 @@ editTokenColorEl.addEventListener("change", () => {
   const token = getSelectedToken();
   if (token) sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { color: editTokenColorEl.value });
 });
+editTokenShowNameEl.addEventListener("change", () => {
+  const token = getSelectedToken();
+  if (token) sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { show_name: editTokenShowNameEl.checked });
+});
 editTokenSizeRangeEl.addEventListener("input", () => {
   const diameterFt = Number.parseFloat(editTokenSizeRangeEl.value);
   editTokenSizeValueEl.textContent = formatTokenDiameter(diameterFt, currentState);
@@ -2538,6 +2578,10 @@ editPropColorEl.addEventListener("change", () => {
   const prop = getSelectedProp();
   if (prop) sendApi(`/api/props/${encodeURIComponent(prop.id)}`, "PATCH", { color: editPropColorEl.value });
 });
+editPropShowNameEl.addEventListener("change", () => {
+  const prop = getSelectedProp();
+  if (prop) sendApi(`/api/props/${encodeURIComponent(prop.id)}`, "PATCH", { show_name: editPropShowNameEl.checked });
+});
 editPropWidthEl.addEventListener("input", () => {
   editPropWValEl.textContent = editPropWidthEl.value;
 });
@@ -2594,6 +2638,7 @@ propCreateFormEl.addEventListener("submit", async (event) => {
     x: Number(clamp01(0.5 + offsetX).toFixed(4)),
     y: Number(clamp01(0.5 + offsetY).toFixed(4)),
     visible: !propHiddenCheckboxEl.checked,
+    show_name: propShowNameCheckboxEl.checked,
   });
   if (response.ok) {
     const data = await response.json();
@@ -2601,6 +2646,13 @@ propCreateFormEl.addEventListener("submit", async (event) => {
     selectedTokenId = null;
     propNameInputEl.value = "";
   }
+});
+
+document.getElementById("props-show-all-names-btn").addEventListener("click", () => {
+  sendApi("/api/map/options", "PATCH", { show_prop_names: true });
+});
+document.getElementById("props-hide-all-names-btn").addEventListener("click", () => {
+  sendApi("/api/map/options", "PATCH", { show_prop_names: false });
 });
 
 document.getElementById("clear-props-btn").addEventListener("click", () => {

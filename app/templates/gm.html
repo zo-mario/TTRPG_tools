@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Daggerheart — Console Master</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=5" />
+  <link rel="stylesheet" href="/static/css/style.css?v=6" />
 </head>
 <body class="gm-body">
   <!-- Barra superiore della Console Master -->
@@ -202,9 +202,9 @@
               <input id="lock-props-toggle" type="checkbox" />
               <span>Blocca oggetti</span>
             </label>
-            <label class="toggle-row toggle-compact" title="Mostra o nascondi le etichette con i nomi sotto ai token">
+            <label class="toggle-row toggle-compact" title="Attiva o disattiva i nomi di tutti i token in un clic (puoi comunque attivarli singolarmente)">
               <input id="show-token-names-toggle" type="checkbox" checked />
-              <span>Nomi token</span>
+              <span>Tutti i nomi token</span>
             </label>
             <label class="toggle-row toggle-compact" title="Mostra la linea di misurazione anche sullo schermo giocatori">
               <input id="ruler-public-toggle" type="checkbox" checked />
@@ -303,6 +303,11 @@
                   <input id="edit-token-color" type="color" class="input color-input" value="#38bdf8" />
                 </label>
               </div>
+
+              <label class="toggle-row toggle-compact">
+                <input id="edit-token-show-name" type="checkbox" checked />
+                <span>Mostra nome di questo token a schermo</span>
+              </label>
 
               <!-- Selettore visivo immagini da assets/tokens/ con filtro sezione -->
               <div class="editor-section">
@@ -496,6 +501,11 @@
                 </label>
               </div>
 
+              <label class="toggle-row toggle-compact">
+                <input id="edit-prop-show-name" type="checkbox" />
+                <span>Mostra nome/stato di questo oggetto a schermo</span>
+              </label>
+
               <div class="prop-dims-grid">
                 <label class="field-group">
                   <span class="field-label">Larghezza (ft): <strong id="edit-prop-w-val">10</strong></span>
@@ -615,10 +625,16 @@
               </div>
 
               <div class="form-footer-row">
-                <label class="toggle-row">
-                  <input id="prop-hidden-checkbox" type="checkbox" />
-                  <span>Inizia nascosto (segreto / trappola)</span>
-                </label>
+                <div class="map-toolbar-group">
+                  <label class="toggle-row toggle-compact">
+                    <input id="prop-hidden-checkbox" type="checkbox" />
+                    <span>Nascosto (segreto)</span>
+                  </label>
+                  <label class="toggle-row toggle-compact">
+                    <input id="prop-show-name-checkbox" type="checkbox" />
+                    <span>Mostra nome</span>
+                  </label>
+                </div>
                 <button type="submit" class="btn btn-primary btn-sm">+ Aggiungi</button>
               </div>
             </form>
@@ -627,7 +643,11 @@
             <div class="subpanel">
               <div class="panel-header-row">
                 <h3 class="subpanel-title">Ostacoli e Oggetti (<span id="prop-count">0</span>)</h3>
-                <button type="button" id="clear-props-btn" class="btn btn-ghost btn-sm">Svuota tutti</button>
+                <div class="map-toolbar-group">
+                  <button type="button" id="props-show-all-names-btn" class="btn btn-ghost btn-sm">Mostra nomi</button>
+                  <button type="button" id="props-hide-all-names-btn" class="btn btn-ghost btn-sm">Nascondi nomi</button>
+                  <button type="button" id="clear-props-btn" class="btn btn-ghost btn-sm">Svuota</button>
+                </div>
               </div>
               <div id="prop-list" class="token-list"></div>
             </div>
@@ -766,7 +786,7 @@
     </div>
   </div>
 
-  <script src="/static/js/token_icons.js?v=5" defer></script>
-  <script src="/static/js/gm.js?v=5" defer></script>
+  <script src="/static/js/token_icons.js?v=6" defer></script>
+  <script src="/static/js/gm.js?v=6" defer></script>
 </body>
 </html>

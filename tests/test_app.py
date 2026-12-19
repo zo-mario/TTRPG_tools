@@ -733,11 +733,36 @@ def test_show_token_names_toggle_sync_and_persistence(tmp_path: Path) -> None:
         init = ws_display.receive_json()
         assert init["state"]["show_token_names"] is True
 
+        # Crea 2 token (show_name=True di default) e 1 oggetto (show_name=False di default!)
+        t1 = client.post("/api/tokens", json={"name": "Lyra", "kind": "pg"}).json()["token"]
+        ws_display.receive_json()
+        t2 = client.post("/api/tokens", json={"name": "Goblin", "kind": "enemy"}).json()["token"]
+        ws_display.receive_json()
+        p1 = client.post("/api/props", json={"name": "Porta", "category": "interactive", "kind": "door"}).json()["prop"]
+        ws_display.receive_json()
+        assert t1["show_name"] is True
+        assert p1["show_name"] is False
+
+        # Nasconde tutti i nomi dei token con il toggle globale
         r_hide = client.patch("/api/map/options", json={"show_token_names": False})
         assert r_hide.status_code == 200
         upd = ws_display.receive_json()
         assert upd["state"]["show_token_names"] is False
+        assert all(t["show_name"] is False for t in upd["state"]["tokens"])
+
+        # Riattiva il nome SOLO su Lyra e SOLO su Porta (gli altri restano nascosti)
+        client.patch(f"/api/tokens/{t1['id']}", json={"show_name": True})
+        upd_tok = ws_display.receive_json()
+        lyra = next(t for t in upd_tok["state"]["tokens"] if t["id"] == t1["id"])
+        goblin = next(t for t in upd_tok["state"]["tokens"] if t["id"] == t2["id"])
+        assert lyra["show_name"] is True and goblin["show_name"] is False
+
+        client.patch(f"/api/props/{p1['id']}", json={"show_name": True})
+        upd_prop = ws_display.receive_json()
+        assert upd_prop["state"]["props"][0]["show_name"] is True
 
     restored = TestClient(create_app(assets_dir=assets_dir, state_file=state_file)).get("/api/state").json()["state"]
     assert restored["show_token_names"] is False
+    assert next(t for t in restored["tokens"] if t["id"] == t1["id"])["show_name"] is True
+    assert restored["props"][0]["show_name"] is True
 

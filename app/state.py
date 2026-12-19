@@ -164,6 +164,14 @@ class StateStore:
 
     def set_show_token_names(self, show_token_names: bool) -> SessionState:
         self._state.show_token_names = show_token_names
+        for token in self._state.tokens:
+            token.show_name = show_token_names
+        self.save()
+        return self._state
+
+    def set_show_prop_names(self, show_prop_names: bool) -> SessionState:
+        for prop in self._state.props:
+            prop.show_name = show_prop_names
         self.save()
         return self._state
 
@@ -184,6 +192,11 @@ class StateStore:
 
     def add_token(self, payload: TokenCreateRequest) -> Token:
         color = payload.color or DEFAULT_TOKEN_COLORS[payload.kind]
+        show_name = (
+            payload.show_name
+            if payload.show_name is not None
+            else self._state.show_token_names
+        )
         token = Token(
             id=uuid4().hex[:10],
             name=payload.name.strip(),
@@ -195,6 +208,7 @@ class StateStore:
             y=round(payload.y, 4),
             diameter_ft=round(payload.diameter_ft, 2),
             visible=payload.visible,
+            show_name=show_name,
             statuses=payload.statuses,
         )
         self._state.tokens.append(token)
@@ -228,6 +242,8 @@ class StateStore:
             token.diameter_ft = round(payload.diameter_ft, 2)
         if payload.visible is not None:
             token.visible = payload.visible
+        if payload.show_name is not None:
+            token.show_name = payload.show_name
         if payload.statuses is not None:
             token.statuses = payload.statuses
 
@@ -267,6 +283,7 @@ class StateStore:
             active=payload.active,
             state_label=payload.state_label.strip(),
             visible=payload.visible,
+            show_name=payload.show_name,
         )
         self._state.props.append(prop)
         self.save()
@@ -307,6 +324,8 @@ class StateStore:
             prop.state_label = payload.state_label.strip()
         if payload.visible is not None:
             prop.visible = payload.visible
+        if payload.show_name is not None:
+            prop.show_name = payload.show_name
 
         if payload.persist:
             self.save()

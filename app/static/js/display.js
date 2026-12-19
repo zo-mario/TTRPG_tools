@@ -309,6 +309,9 @@ function buildPropNode(prop, state) {
   if (prop.active) {
     el.classList.add("is-active-state");
   }
+  if (!prop.show_name) {
+    el.classList.add("is-name-hidden");
+  }
   el.dataset.propId = prop.id;
   const { wPct, hPct } = getPropSizePercent(prop, state);
   el.style.width = `${wPct}%`;
@@ -334,25 +337,22 @@ function buildPropNode(prop, state) {
   }
   el.appendChild(body);
 
-  // Per gli oggetti interagibili mostra anche nome e stato (es. "Porta · Aperta")
   const stateText = window.getPropStateText(prop);
-  if (prop.category === "interactive" || stateText) {
-    const labelWrap = document.createElement("div");
-    labelWrap.className = "prop-label-wrap";
+  const labelWrap = document.createElement("div");
+  labelWrap.className = "prop-label-wrap";
 
-    const nameTag = document.createElement("span");
-    nameTag.className = "prop-name-tag";
-    nameTag.textContent = prop.name;
-    labelWrap.appendChild(nameTag);
+  const nameTag = document.createElement("span");
+  nameTag.className = "prop-name-tag";
+  nameTag.textContent = prop.name;
+  labelWrap.appendChild(nameTag);
 
-    if (stateText) {
-      const stateTag = document.createElement("span");
-      stateTag.className = "prop-state-tag";
-      stateTag.textContent = stateText;
-      labelWrap.appendChild(stateTag);
-    }
-    el.appendChild(labelWrap);
+  if (stateText) {
+    const stateTag = document.createElement("span");
+    stateTag.className = "prop-state-tag";
+    stateTag.textContent = stateText;
+    labelWrap.appendChild(stateTag);
   }
+  el.appendChild(labelWrap);
 
   return el;
 }
@@ -367,6 +367,7 @@ function getPropContentSignature(prop) {
     prop.image || null,
     prop.active,
     prop.state_label || "",
+    Boolean(prop.show_name),
   ]);
 }
 
@@ -429,6 +430,9 @@ function reconcileProps(state) {
 function buildTokenNode(token, state) {
   const el = document.createElement("div");
   el.className = `map-token kind-${token.kind}`;
+  if (token.show_name === false) {
+    el.classList.add("is-name-hidden");
+  }
   el.dataset.tokenId = token.id;
   el.style.width = `${getTokenWidthPercent(token.diameter_ft, state)}%`;
   el.style.setProperty("--token-color", token.color);
@@ -487,6 +491,7 @@ function getTokenContentSignature(token) {
     token.color,
     token.icon || null,
     token.image || null,
+    token.show_name !== false,
     token.statuses || [],
   ]);
 }
@@ -655,7 +660,6 @@ function renderCombatScene(state) {
   }
 
   reconcileProps(state);
-  tokenLayerEl.classList.toggle("hide-token-names", state.show_token_names === false);
   reconcileTokens(state);
   renderMasks(state);
   renderRuler(state, layoutChanged);

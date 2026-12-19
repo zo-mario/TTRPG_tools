@@ -991,10 +991,22 @@ body {
   position: absolute;
   inset: 0;
   z-index: 10;
+  pointer-events: none;
+}
+
+.prop-layer .map-prop {
+  pointer-events: auto;
 }
 
 .token-layer {
+  position: absolute;
+  inset: 0;
   z-index: 20;
+  pointer-events: none;
+}
+
+.token-layer .map-token {
+  pointer-events: auto;
 }
 
 .mask-layer {
@@ -1028,9 +1040,10 @@ body {
   z-index: 18;
 }
 
-/* Quando "Blocca oggetti" è attivo, gli oggetti non intercettano i clic sui token */
+/* Quando "Blocca oggetti" o uno strumento di disegno è attivo, lascia passare i clic */
 .gm-map-stage.props-locked .map-prop,
 .gm-map-stage.is-measuring .map-prop,
+.gm-map-stage.is-measuring .map-token,
 .gm-map-stage.is-masking .map-prop,
 .gm-map-stage.is-masking .map-token {
   pointer-events: none;
@@ -1161,6 +1174,16 @@ body {
 
 .preview-stage .prop-label-wrap {
   display: none;
+}
+
+/* Nasconde nome/stato dell'oggetto quando `show_name` è disattivo (default sugli ostacoli) */
+.map-prop.is-name-hidden .prop-label-wrap {
+  display: none;
+}
+
+/* Sulla Console Master il nome dell'oggetto riappare al passaggio del mouse */
+.gm-map-stage .map-prop.is-name-hidden:hover .prop-label-wrap {
+  display: flex;
 }
 
 /* --------------------------------------------------------------------------
@@ -1498,13 +1521,13 @@ body {
   transform: none;
 }
 
-/* Toggle nascondi/mostra nomi token su /display e /gm */
-.token-layer.hide-token-names .token-name-tag {
+/* Nasconde il nome del singolo token quando `show_name` è disattivo */
+.map-token.is-name-hidden .token-name-tag {
   display: none;
 }
 
-/* Sulla Console Master il nome riappare al passaggio del mouse anche se nascosto */
-.gm-map-stage .token-layer.hide-token-names .map-token:hover .token-name-tag {
+/* Sulla Console Master il nome nascosto riappare al passaggio del mouse */
+.gm-map-stage .map-token.is-name-hidden:hover .token-name-tag {
   display: inline-block;
 }
 
