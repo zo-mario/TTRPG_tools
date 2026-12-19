@@ -20,9 +20,9 @@ Applicazione web locale, minimale e ad alto contrasto per gestire sessioni del T
 - **Cambio rapido di vista**:
   - *Solo Paura*, *Sfondo Narrativo* e *Mappa Combattimento*.
 - **Modalità Narrativa**:
-  - Legge automaticamente le immagini (`PNG`, `JPG`, `JPEG`, `WEBP`) da `assets/backgrounds/` senza riavviare il server, oppure mostra uno sfondo neutro scuro.
+  - Legge automaticamente le immagini (`PNG`, `JPG`, `JPEG`, `WEBP`, `GIF`, `AVIF`) da `assets/backgrounds/` senza riavviare il server, oppure mostra uno sfondo neutro scuro.
 - **Modalità Combattimento (Mappa, Token e Righello)**:
-  - Mappe da `assets/maps/` e immagini token opzionali da `assets/tokens/`, oppure token personalizzati con **disegni/icone vettoriali SVG** (20 icone fantasy: spada, scudo, arco, magia, pugnale, bardo, foglia, sole, teschio, drago, artigli, ragno, spettro, corona, ascia, occhio, falò, forziere, stella, torre) o iniziali con distinzione **PG** vs **Nemici**.
+  - Mappe da `assets/maps/` e **selettore visivo con anteprime circolari** per le immagini facciata token da `assets/tokens/`, oppure token personalizzati con **disegni/icone vettoriali SVG** (20 icone fantasy: spada, scudo, arco, magia, pugnale, bardo, foglia, sole, teschio, drago, artigli, ragno, spettro, corona, ascia, occhio, falò, forziere, stella, torre) o iniziali con distinzione **PG** vs **Nemici**.
   - Spostamento fluido con **drag-and-drop** (o clic sulla mappa dopo aver selezionato un token).
   - **Modifica dei token esistenti e proporzione reale con la mappa**: clicca un token sulla mappa o nell'elenco per cambiarne al volo la **taglia fisica** (*Piccolo* `3.5 ft / 1 m`, *Medio* `5 ft / 1.5 m`, *Grande* `10 ft / 3 m`, *Enorme* `15 ft / 4.5 m`, *Colossale* `20 ft / 6 m` o slider continuo), nome, tipo, colore, immagine e **status** (preset Daggerheart + status personalizzati). I token si ridimensionano automaticamente in proporzione esatta alla **Larghezza mappa** configurata (un token Medio misura sempre `1.5 m` / `5 ft` anche con il righello!).
   - Toggle **Visibile / Nascosto** per singolo token (i token nascosti restano visibili semi-trasparenti solo al Master e non vengono nemmeno inviati allo schermo giocatori).
@@ -111,7 +111,7 @@ Opzioni utili di `run.py`:
 
 ## Dove inserire immagini, mappe e token
 
-Copia i tuoi file (`PNG`, `JPG`, `JPEG`, `WEBP`) nelle cartelle locali dedicate:
+Copia i tuoi file (`PNG`, `JPG`, `JPEG`, `WEBP`, `GIF`, `AVIF`) nelle cartelle locali dedicate:
 
 - **Sfondi narrativi** → `assets/backgrounds/`
 - **Mappe di combattimento** → `assets/maps/`
@@ -137,23 +137,29 @@ Endpoint di controllo stato: `http://127.0.0.1:8000/health`.
 
 ```text
 TTRPG_tools/
-├── Avvia_Daggerheart.bat        # Avvio rapido Windows con doppio clic (apre /gm)
+├── .github/workflows/
+│   └── build-release.yml        # GitHub Action: test, build .exe e Release .zip
+├── Avvia_Daggerheart.bat        # Avvio Windows one-click con auto-setup .venv
 ├── Crea_Shortcut_Desktop.ps1    # Crea collegamento "Daggerheart Table" sul Desktop
+├── DaggerheartTable.spec        # Configurazione PyInstaller per l'eseguibile Windows
 ├── run.py                       # Avvio Python con apertura automatica Console Master
+├── scripts/
+│   └── build_release.py         # Compila dist/DaggerheartTable-Windows.zip
 ├── app/
 │   ├── main.py                  # Route FastAPI, API REST, WebSocket e servizio asset
-│   ├── models.py                # Modelli Pydantic (token, status, scala mappa, righello)
+│   ├── models.py                # Modelli Pydantic (token, icone, status, scala, righello)
 │   ├── state.py                 # Gestione stato in memoria e salvataggio atomico JSON
 │   ├── assets.py                # Scansione sicura delle cartelle assets/
 │   ├── ws_manager.py            # Gestione connessioni WebSocket GM / Display
 │   ├── templates/               # gm.html e display.html
-│   └── static/                  # style.css, gm.js e display.js
+│   └── static/                  # style.css, token_icons.js, gm.js e display.js
 ├── assets/
 │   ├── backgrounds/             # Sfondi narrativi locali
 │   ├── maps/                    # Mappe combattimento locali
-│   └── tokens/                  # Immagini token locali
+│   └── tokens/                  # Immagini facciata token locali
 ├── data/                        # Salvataggio locale session_state.json (ignorato da Git)
 ├── tests/                       # Test automatici pytest
+├── pytest.ini                   # Configurazione pytest (pythonpath)
 ├── requirements.txt             # Dipendenze runtime minime e fissate
-└── requirements-dev.txt         # Dipendenze opzionali per i test (pytest, httpx)
+└── requirements-dev.txt         # Dipendenze per test e build (pytest, httpx, pyinstaller)
 ```
