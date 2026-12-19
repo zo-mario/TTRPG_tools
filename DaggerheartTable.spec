@@ -31,6 +31,7 @@ HIDDEN_IMPORTS = [
     "websockets.legacy.server",
     "websockets.asyncio",
     "websockets.asyncio.server",
+    "python_multipart",
 ]
 
 a = Analysis(

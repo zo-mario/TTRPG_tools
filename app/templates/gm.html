@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Daggerheart — Console Master</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=3" />
+  <link rel="stylesheet" href="/static/css/style.css?v=4" />
 </head>
 <body class="gm-body">
   <!-- Barra superiore della Console Master -->
@@ -45,7 +45,7 @@
       <article class="panel panel-compact">
         <div class="panel-header-row">
           <h2 class="panel-title">Campagna attiva</h2>
-          <span id="campaign-folder-hint" class="badge" title="Cartella asset dedicata alla campagna"></span>
+          <span id="campaign-scenarios-badge" class="badge">0 scenari</span>
         </div>
         <div class="inline-form">
           <label for="quick-campaign-select" class="sr-only">Seleziona campagna</label>
@@ -227,6 +227,15 @@
           </div>
         </div>
 
+        <!-- Zona drag-and-drop / carica rapida Mappe -->
+        <div class="upload-dropzone upload-dropzone-inline" data-upload-category="maps" data-upload-context="map">
+          <input type="file" class="sr-only upload-file-input" accept=".png,.jpg,.jpeg,.webp,.gif,.avif,image/*" multiple />
+          <span class="upload-text">Trascina qui una mappa oppure</span>
+          <button type="button" class="btn btn-secondary btn-sm upload-trigger-btn">+ Carica mappa</button>
+          <span class="upload-target-badge"></span>
+          <span class="upload-status"></span>
+        </div>
+
         <!-- Area interattiva della mappa con layer ordinati: Mappa -> Oggetti -> Token -> Maschere -> Righello -->
         <div id="gm-map-stage" class="gm-map-stage">
           <div id="gm-map-frame" class="map-frame map-frame-neutral">
@@ -303,6 +312,13 @@
                   </div>
                 </div>
                 <div id="edit-token-image-picker" class="token-image-picker" role="group" aria-label="Scegli immagine facciata token"></div>
+                <div class="upload-dropzone upload-dropzone-inline" data-upload-category="tokens" data-upload-context="token-edit">
+                  <input type="file" class="sr-only upload-file-input" accept=".png,.jpg,.jpeg,.webp,.gif,.avif,image/*" multiple />
+                  <span class="upload-text">Trascina qui un'immagine token o</span>
+                  <button type="button" class="btn btn-secondary btn-sm upload-trigger-btn">+ Carica immagine</button>
+                  <span class="upload-target-badge"></span>
+                  <span class="upload-status"></span>
+                </div>
               </div>
 
               <!-- Scelta disegno / icona vettoriale -->
@@ -406,6 +422,13 @@
                   </div>
                 </div>
                 <div id="create-token-image-picker" class="token-image-picker token-image-picker-compact" role="group" aria-label="Immagine nuovo token"></div>
+                <div class="upload-dropzone upload-dropzone-inline" data-upload-category="tokens" data-upload-context="token-create">
+                  <input type="file" class="sr-only upload-file-input" accept=".png,.jpg,.jpeg,.webp,.gif,.avif,image/*" multiple />
+                  <span class="upload-text">Trascina facciata token o</span>
+                  <button type="button" class="btn btn-secondary btn-sm upload-trigger-btn">+ Carica</button>
+                  <span class="upload-target-badge"></span>
+                  <span class="upload-status"></span>
+                </div>
               </div>
 
               <div class="field-group">
@@ -507,6 +530,13 @@
                   </div>
                 </div>
                 <div id="edit-prop-image-picker" class="token-image-picker" role="group" aria-label="Immagine oggetto"></div>
+                <div class="upload-dropzone upload-dropzone-inline" data-upload-category="props" data-upload-context="prop-edit">
+                  <input type="file" class="sr-only upload-file-input" accept=".png,.jpg,.jpeg,.webp,.gif,.avif,image/*" multiple />
+                  <span class="upload-text">Trascina qui un'immagine ostacolo o</span>
+                  <button type="button" class="btn btn-secondary btn-sm upload-trigger-btn">+ Carica immagine</button>
+                  <span class="upload-target-badge"></span>
+                  <span class="upload-status"></span>
+                </div>
               </div>
             </div>
           </section>
@@ -571,6 +601,13 @@
                   </div>
                 </div>
                 <div id="create-prop-image-picker" class="token-image-picker token-image-picker-compact" role="group" aria-label="Immagine nuovo oggetto"></div>
+                <div class="upload-dropzone upload-dropzone-inline" data-upload-category="props" data-upload-context="prop-create">
+                  <input type="file" class="sr-only upload-file-input" accept=".png,.jpg,.jpeg,.webp,.gif,.avif,image/*" multiple />
+                  <span class="upload-text">Trascina immagine ostacolo o</span>
+                  <button type="button" class="btn btn-secondary btn-sm upload-trigger-btn">+ Carica</button>
+                  <span class="upload-target-badge"></span>
+                  <span class="upload-status"></span>
+                </div>
               </div>
 
               <div class="form-footer-row">
@@ -638,6 +675,15 @@
         </div>
 
         <div id="bg-section-pills" class="section-pills-bar" role="group" aria-label="Filtro sezione sfondi"></div>
+
+        <!-- Zona drag-and-drop / carica Sfondi narrativi -->
+        <div class="upload-dropzone" data-upload-category="backgrounds" data-upload-context="background">
+          <input type="file" class="sr-only upload-file-input" accept=".png,.jpg,.jpeg,.webp,.gif,.avif,image/*" multiple />
+          <span class="upload-text">Trascina qui uno o più sfondi narrativi (PNG, JPG, WEBP) oppure</span>
+          <button type="button" class="btn btn-secondary btn-sm upload-trigger-btn">+ Carica sfondi</button>
+          <span class="upload-target-badge"></span>
+          <span class="upload-status"></span>
+        </div>
 
         <div id="backgrounds-grid" class="asset-grid"></div>
       </article>
@@ -716,7 +762,7 @@
     </div>
   </div>
 
-  <script src="/static/js/token_icons.js?v=3" defer></script>
-  <script src="/static/js/gm.js?v=3" defer></script>
+  <script src="/static/js/token_icons.js?v=4" defer></script>
+  <script src="/static/js/gm.js?v=4" defer></script>
 </body>
 </html>

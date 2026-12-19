@@ -1209,6 +1209,54 @@ body {
   pointer-events: none;
 }
 
+/* --------------------------------------------------------------------------
+   Zone Drag-and-Drop / Upload asset in-app
+   -------------------------------------------------------------------------- */
+
+.upload-dropzone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.65rem 0.85rem;
+  border: 1.5px dashed #3d4862;
+  border-radius: var(--radius);
+  background: rgba(12, 14, 19, 0.55);
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.upload-dropzone-inline {
+  padding: 0.42rem 0.65rem;
+  font-size: 0.78rem;
+}
+
+.upload-dropzone.is-dragover {
+  border-color: var(--accent-primary);
+  background: rgba(76, 139, 245, 0.16);
+  color: var(--text-primary);
+}
+
+.upload-target-badge {
+  margin-left: auto;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.upload-status {
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.upload-status.is-ok {
+  color: #86efac;
+}
+
+.upload-status.is-err {
+  color: #fca5a5;
+}
+
 /* Form aggiunta token ed elenco token */
 .combat-bottom-grid {
   display: grid;

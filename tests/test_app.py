@@ -675,3 +675,50 @@ def test_campaigns_and_scenarios_save_switch_and_keep_pcs(tmp_path: Path) -> Non
     camps_after = c_restarted.get("/api/campaigns").json()
     assert len(camps_after["campaigns"]) == 2
 
+
+def test_asset_upload_subsection_dedup_and_delete(tmp_path: Path) -> None:
+    client, _, _ = _make_client(tmp_path)
+
+    # Upload di una mappa in Generali (radice)
+    r1 = client.post(
+        "/api/assets/upload",
+        data={"category": "maps", "section": ""},
+        files=[("files", ("arena.png", PNG_HEADER, "image/png"))],
+    )
+    assert r1.status_code == 201
+    assert r1.json()["uploaded"] == ["arena.png"]
+
+    # Secondo upload con stesso nome -> evita sovrascrittura rinominando in arena_2.png
+    r2 = client.post(
+        "/api/assets/upload",
+        data={"category": "maps", "section": ""},
+        files=[("files", ("arena.png", PNG_HEADER, "image/png"))],
+    )
+    assert r2.status_code == 201
+    assert r2.json()["uploaded"] == ["arena_2.png"]
+
+    # Upload di un'immagine ostacolo nella sottocartella di una campagna
+    r3 = client.post(
+        "/api/assets/upload",
+        data={"category": "props", "section": "Ombre del Sud"},
+        files=[("files", ("altare.webp", PNG_HEADER, "image/webp"))],
+    )
+    assert r3.status_code == 201
+    uploaded_prop = r3.json()["uploaded"][0]
+    assert uploaded_prop == "ombre_del_sud/altare.webp"
+    assert client.get(f"/assets/props/{uploaded_prop}").status_code == 200
+
+    # Estensione non valida viene rifiutata con 400
+    r_bad = client.post(
+        "/api/assets/upload",
+        data={"category": "tokens", "section": ""},
+        files=[("files", ("virus.exe", b"MZ...", "application/octet-stream"))],
+    )
+    assert r_bad.status_code == 400
+
+    # Eliminazione sicura dell'asset caricato
+    r_del = client.delete(f"/api/assets/props/{uploaded_prop}")
+    assert r_del.status_code == 200
+    assert uploaded_prop not in r_del.json()["assets"]["props"]
+    assert client.get(f"/assets/props/{uploaded_prop}").status_code == 404
+

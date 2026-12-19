@@ -12,6 +12,7 @@ Struttura sottocartelle (sezioni):
     - (predisposto anche `builtin/` per asset inclusi in futuro)
 """
 
+import os
 import re
 from pathlib import Path
 from typing import Literal
@@ -22,7 +23,9 @@ ALLOWED_EXTENSIONS: frozenset[str] = frozenset(
     {".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif"}
 )
 VALID_CATEGORIES: tuple[AssetCategory, ...] = ("backgrounds", "maps", "tokens", "props")
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024  # 25 MB per file immagine
 _SAFE_SLUG_RE = re.compile(r"[^a-z0-9_-]+")
+_SAFE_STEM_RE = re.compile(r"[^a-zA-Z0-9 _-]+")
 
 
 def slugify_section(name: str) -> str:
@@ -30,6 +33,20 @@ def slugify_section(name: str) -> str:
     cleaned = name.strip().lower().replace(" ", "_")
     cleaned = _SAFE_SLUG_RE.sub("_", cleaned).strip("_-")
     return cleaned[:40] or "campagna"
+
+
+def sanitize_filename(original_name: str) -> str | None:
+    """Ripulisce il nome file mantenendo solo caratteri sicuri ed estensione valida."""
+    if not original_name:
+        return None
+    base = Path(original_name.replace("\\", "/")).name
+    suffix = Path(base).suffix.lower()
+    if suffix not in ALLOWED_EXTENSIONS:
+        return None
+    stem = _SAFE_STEM_RE.sub("_", Path(base).stem).strip(" ._")
+    if not stem:
+        stem = "immagine"
+    return f"{stem[:80]}{suffix}"
 
 
 class AssetManager:
@@ -138,3 +155,62 @@ class AssetManager:
     def exists(self, category: AssetCategory, relative_path: str) -> bool:
         """Controlla se l'asset esiste ed è valido nella categoria indicata."""
         return self.resolve_file(category, relative_path) is not None
+
+    def save_upload(
+        self,
+        category: AssetCategory,
+        original_filename: str,
+        content: bytes,
+        section: str = "",
+    ) -> str:
+        """Salva un'immagine caricata dall'utente in modo sicuro e atomico.
+
+        Ritorna il percorso relativo POSIX (es. "taverna.png" o "campagna/drago.webp").
+        Solleva ValueError se estensione o dimensione non sono valide.
+        """
+        if not content:
+            raise ValueError("Il file caricato è vuoto.")
+        if len(content) > MAX_UPLOAD_BYTES:
+            raise ValueError("Il file supera il limite massimo di 25 MB.")
+
+        safe_name = sanitize_filename(original_filename)
+        if safe_name is None:
+            raise ValueError(
+                f"Formato non supportato per '{original_filename}'. "
+                "Usa PNG, JPG, JPEG, WEBP, GIF o AVIF."
+            )
+
+        clean_section = section.strip()
+        if clean_section in {"", "__root__", "__all__"}:
+            target_dir = self.assets_root / category
+            section_slug = ""
+        else:
+            section_slug = slugify_section(clean_section)
+            target_dir = self.assets_root / category / section_slug
+
+        target_dir.mkdir(parents=True, exist_ok=True)
+
+        # Evita di sovrascrivere accidentalmente un file già esistente
+        stem = Path(safe_name).stem
+        suffix = Path(safe_name).suffix
+        candidate = target_dir / safe_name
+        counter = 2
+        while candidate.exists():
+            candidate = target_dir / f"{stem}_{counter}{suffix}"
+            counter += 1
+
+        temp_path = candidate.with_suffix(candidate.suffix + ".tmp")
+        temp_path.write_bytes(content)
+        os.replace(temp_path, candidate)
+
+        if section_slug:
+            return f"{section_slug}/{candidate.name}"
+        return candidate.name
+
+    def delete_file(self, category: AssetCategory, relative_path: str) -> bool:
+        """Elimina in modo sicuro un file immagine locale dell'utente."""
+        file_path = self.resolve_file(category, relative_path)
+        if file_path is None:
+            return False
+        file_path.unlink(missing_ok=True)
+        return True

@@ -111,7 +111,7 @@ Opzioni utili di `run.py`:
 
 ## Dove inserire immagini, mappe e token
 
-Copia i tuoi file (`PNG`, `JPG`, `JPEG`, `WEBP`, `GIF`, `AVIF`) nelle cartelle locali dedicate:
+Copia i tuoi file (`PNG`, `JPG`, `JPEG`, `WEBP`, `GIF`, `AVIF`) nelle cartelle locali dedicate **oppure trascinali/caricali direttamente dall'interfaccia** (ogni sezione ha una zona drag-and-drop e il pulsante **+ Carica**):
 
 - **Sfondi narrativi** → `assets/backgrounds/` (o `assets/backgrounds/<campagna>/`)
 - **Mappe di combattimento** → `assets/maps/` (o `assets/maps/<campagna>/`)

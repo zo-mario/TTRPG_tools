@@ -9,7 +9,17 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi import (
+    FastAPI,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -158,6 +168,54 @@ def create_app(
         """Crea una nuova sottocartella di asset (es. per una campagna o un capitolo)."""
         slug = assets.ensure_section_directories(payload.name)
         return {"section": slug, "assets": assets.list_all()}
+
+    @application.post("/api/assets/upload", status_code=201)
+    async def upload_assets(
+        category: AssetCategory = Form(...),
+        section: str = Form(default=""),
+        files: list[UploadFile] = File(...),
+    ) -> dict:
+        """Carica una o più immagini direttamente dall'app in assets/<category>/[section]/."""
+        if not files:
+            raise HTTPException(status_code=400, detail="Nessun file selezionato.")
+
+        uploaded: list[str] = []
+        errors: list[str] = []
+
+        for upload in files:
+            filename = upload.filename or ""
+            content = await upload.read()
+            try:
+                saved_rel = assets.save_upload(
+                    category=category,
+                    original_filename=filename,
+                    content=content,
+                    section=section,
+                )
+                uploaded.append(saved_rel)
+            except ValueError as exc:
+                errors.append(str(exc))
+
+        if not uploaded:
+            raise HTTPException(
+                status_code=400,
+                detail=errors[0] if errors else "Nessun file immagine valido caricato.",
+            )
+
+        return {
+            "uploaded": uploaded,
+            "errors": errors,
+            "assets": assets.list_all(),
+        }
+
+    @application.delete("/api/assets/{category}/{asset_path:path}")
+    async def delete_asset(category: AssetCategory, asset_path: str) -> dict:
+        """Elimina un file immagine caricato localmente e riconcilia lo stato attivo."""
+        if not assets.delete_file(category, asset_path):
+            raise HTTPException(status_code=404, detail="Immagine non trovata.")
+        store.reconcile_assets(assets)
+        await ws_manager.broadcast_state(store.state)
+        return {"assets": assets.list_all(), "state": store.state.to_gm_payload()}
 
     # -----------------------------------------------------------------------
     # WebSocket in tempo reale (/ws?role=gm | display)

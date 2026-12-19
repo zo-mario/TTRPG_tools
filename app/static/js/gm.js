@@ -9,7 +9,7 @@
 const wsStatusEl = document.getElementById("ws-status");
 const displayCountEl = document.getElementById("display-count");
 const quickCampaignSelectEl = document.getElementById("quick-campaign-select");
-const campaignFolderHintEl = document.getElementById("campaign-folder-hint");
+const campaignScenariosBadgeEl = document.getElementById("campaign-scenarios-badge");
 const gmFearValueEl = document.getElementById("gm-fear-value");
 const fearDirectInputEl = document.getElementById("fear-direct-input");
 const fearVisibleToggleEl = document.getElementById("fear-visible-toggle");
@@ -459,6 +459,7 @@ function renderBackgroundSectionPills() {
       sectionFilters.backgrounds = entry.value;
       renderBackgroundSectionPills();
       renderBackgroundsGrid();
+      updateUploadTargetBadges();
     });
     bgSectionPillsEl.appendChild(btn);
   });
@@ -491,6 +492,176 @@ function renderAllAssetPickers() {
   populateSectionSelect(propSectionFilterCreateEl, "props");
   populateSectionSelect(propSectionFilterEditEl, "props");
   renderPropImagePickers();
+  updateUploadTargetBadges();
+}
+
+/**
+ * Calcola in quale sezione/cartella salvare un file caricato per una categoria:
+ * - se è selezionata una sezione specifica nel filtro, carica lì;
+ * - se è selezionato "Generali", carica nella radice;
+ * - se è selezionato "Tutte", usa la campagna attiva (se diversa da campagna_principale) oppure Generali.
+ */
+function resolveUploadSection(category) {
+  const filterVal = sectionFilters[category] || "__all__";
+  if (filterVal === "__root__") {
+    return "";
+  }
+  if (filterVal !== "__all__") {
+    return filterVal;
+  }
+  const activeId = (currentState && currentState.active_campaign_id) || currentCampaigns.active_campaign_id;
+  if (activeId && activeId !== "campagna_principale") {
+    return activeId;
+  }
+  return "";
+}
+
+function updateUploadTargetBadges() {
+  document.querySelectorAll(".upload-dropzone").forEach((zone) => {
+    const category = zone.dataset.uploadCategory;
+    const badge = zone.querySelector(".upload-target-badge");
+    if (!badge || !category) return;
+    const targetSec = resolveUploadSection(category);
+    badge.textContent = targetSec ? `Destinazione: ${targetSec}` : "Destinazione: Generali";
+  });
+}
+
+/**
+ * Esegue l'upload multipart di uno o più file immagine verso POST /api/assets/upload
+ * e applica subito l'immagine caricata al contesto corrente (sfondo, mappa, token o oggetto).
+ */
+async function uploadAssetFiles(zoneEl, fileList) {
+  const files = Array.from(fileList || []).filter(Boolean);
+  if (files.length === 0) return;
+
+  const category = zoneEl.dataset.uploadCategory;
+  const context = zoneEl.dataset.uploadContext;
+  const statusEl = zoneEl.querySelector(".upload-status");
+  const targetSection = resolveUploadSection(category);
+
+  if (statusEl) {
+    statusEl.className = "upload-status";
+    statusEl.textContent = "Caricamento...";
+  }
+
+  const formData = new FormData();
+  formData.append("category", category);
+  formData.append("section", targetSection);
+  files.forEach((file) => formData.append("files", file));
+
+  try {
+    const response = await fetch("/api/assets/upload", {
+      method: "POST",
+      body: formData,
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      if (statusEl) {
+        statusEl.className = "upload-status is-err";
+        statusEl.textContent = data.detail || "Errore durante il caricamento.";
+      }
+      return;
+    }
+
+    if (data.assets) {
+      currentAssets = data.assets;
+      lastAssetsSignature = JSON.stringify(data.assets);
+      renderAllAssetPickers();
+    }
+
+    const firstUploaded = (data.uploaded || [])[0] || null;
+    if (firstUploaded) {
+      if (context === "background") {
+        sendApi("/api/background", "PUT", { background: firstUploaded });
+      } else if (context === "map") {
+        sendApi("/api/map", "PUT", { combat_map: firstUploaded });
+      } else if (context === "token-create") {
+        selectedCreateImage = firstUploaded;
+        selectedCreateIcon = null;
+        renderCreateIconPicker();
+        renderTokenImagePickers();
+      } else if (context === "token-edit") {
+        const token = getSelectedToken();
+        if (token) {
+          sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", {
+            image: firstUploaded,
+            clear_icon: true,
+          });
+        }
+      } else if (context === "prop-create") {
+        selectedCreatePropImage = firstUploaded;
+        renderPropImagePickers();
+      } else if (context === "prop-edit") {
+        const prop = getSelectedProp();
+        if (prop) {
+          sendApi(`/api/props/${encodeURIComponent(prop.id)}`, "PATCH", {
+            image: firstUploaded,
+          });
+        }
+      }
+    }
+
+    if (statusEl) {
+      statusEl.className = "upload-status is-ok";
+      const count = (data.uploaded || []).length;
+      statusEl.textContent =
+        count === 1
+          ? `Caricato: ${window.getAssetBasename(firstUploaded)}`
+          : `Caricati ${count} file`;
+      window.setTimeout(() => {
+        if (statusEl.textContent.startsWith("Caricat")) {
+          statusEl.textContent = "";
+        }
+      }, 3500);
+    }
+  } catch (err) {
+    if (statusEl) {
+      statusEl.className = "upload-status is-err";
+      statusEl.textContent = "Errore di rete durante il caricamento.";
+    }
+  }
+}
+
+function initUploadDropzones() {
+  document.querySelectorAll(".upload-dropzone").forEach((zone) => {
+    const fileInput = zone.querySelector(".upload-file-input");
+    const triggerBtn = zone.querySelector(".upload-trigger-btn");
+
+    if (triggerBtn && fileInput) {
+      triggerBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        fileInput.click();
+      });
+    }
+
+    if (fileInput) {
+      fileInput.addEventListener("change", () => {
+        if (fileInput.files && fileInput.files.length > 0) {
+          uploadAssetFiles(zone, fileInput.files);
+          fileInput.value = "";
+        }
+      });
+    }
+
+    zone.addEventListener("dragover", (event) => {
+      event.preventDefault();
+      zone.classList.add("is-dragover");
+    });
+
+    zone.addEventListener("dragleave", (event) => {
+      if (!zone.contains(event.relatedTarget)) {
+        zone.classList.remove("is-dragover");
+      }
+    });
+
+    zone.addEventListener("drop", (event) => {
+      event.preventDefault();
+      zone.classList.remove("is-dragover");
+      if (event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files.length > 0) {
+        uploadAssetFiles(zone, event.dataTransfer.files);
+      }
+    });
+  });
 }
 
 function renderBackgroundsGrid() {
@@ -746,12 +917,14 @@ function renderCampaignsUi() {
   });
   if (activeCamp) {
     quickCampaignSelectEl.value = activeCamp.id;
-    campaignFolderHintEl.textContent = `assets/*/${activeCamp.id}/`;
+    const scCount = (activeCamp.scenarios || []).length;
+    campaignScenariosBadgeEl.textContent = scCount === 1 ? "1 scenario" : `${scCount} scenari`;
     scenariosCampaignNameEl.textContent = activeCamp.name;
   } else {
-    campaignFolderHintEl.textContent = "";
+    campaignScenariosBadgeEl.textContent = "0 scenari";
     scenariosCampaignNameEl.textContent = "—";
   }
+  updateUploadTargetBadges();
 
   // Elenco Campagne nella scheda Campagne e Scenari
   campaignListEl.innerHTML = "";
@@ -759,12 +932,13 @@ function renderCampaignsUi() {
     const row = document.createElement("div");
     row.className = "token-row";
     row.classList.toggle("is-selected", activeCamp && camp.id === activeCamp.id);
+    row.title = `Cartella asset campagna: assets/*/${camp.id}/`;
 
     const info = document.createElement("div");
     info.className = "token-row-text";
     info.innerHTML = `
       <span class="token-row-name">${camp.name}</span>
-      <span class="item-meta-line">Cartella: <code>${camp.id}</code> &middot; Paura: ${camp.fear_count} &middot; Token: ${camp.token_count} &middot; Scenari: ${camp.scenarios.length}</span>
+      <span class="item-meta-line">Paura: ${camp.fear_count} &middot; Token: ${camp.token_count} &middot; Scenari: ${camp.scenarios.length}</span>
     `;
 
     const actions = document.createElement("div");
@@ -1980,6 +2154,7 @@ document.querySelectorAll(".refresh-token-assets-btn").forEach((btn) => {
 mapSectionFilterEl.addEventListener("change", () => {
   sectionFilters.maps = mapSectionFilterEl.value;
   renderMapSelect();
+  updateUploadTargetBadges();
 });
 
 [tokenSectionFilterCreateEl, tokenSectionFilterEditEl].forEach((sel) => {
@@ -1988,6 +2163,7 @@ mapSectionFilterEl.addEventListener("change", () => {
     tokenSectionFilterCreateEl.value = sel.value;
     tokenSectionFilterEditEl.value = sel.value;
     renderTokenImagePickers();
+    updateUploadTargetBadges();
   });
 });
 
@@ -1997,6 +2173,7 @@ mapSectionFilterEl.addEventListener("change", () => {
     propSectionFilterCreateEl.value = sel.value;
     propSectionFilterEditEl.value = sel.value;
     renderPropImagePickers();
+    updateUploadTargetBadges();
   });
 });
 
@@ -2639,6 +2816,7 @@ function connectWebSocket() {
 }
 
 connectWebSocket();
+initUploadDropzones();
 renderCreateIconPicker();
 refreshAssets(true);
 refreshCampaigns();
