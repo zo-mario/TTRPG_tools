@@ -333,6 +333,7 @@ class SessionState(BaseModel):
     map_scale_unit: DistanceUnit = "ft"
     show_token_names: bool = True
     show_grid: bool = False
+    snap_to_grid: bool = False
     ruler: MapRuler | None = None
     tokens: list[Token] = Field(default_factory=list)
     props: list[MapProp] = Field(default_factory=list)
@@ -461,6 +462,7 @@ class Scenario(BaseModel):
     map_scale_unit: DistanceUnit = "ft"
     show_token_names: bool = True
     show_grid: bool = False
+    snap_to_grid: bool = False
     tokens: list[Token] = Field(default_factory=list)
     props: list[MapProp] = Field(default_factory=list)
     masks: list[MapMask] = Field(default_factory=list)
@@ -520,6 +522,7 @@ class MapOptionsUpdateRequest(BaseModel):
     show_token_names: bool | None = None
     show_prop_names: bool | None = None
     show_grid: bool | None = None
+    snap_to_grid: bool | None = None
 
 
 class RulerUpdateRequest(BaseModel):

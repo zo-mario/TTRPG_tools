@@ -920,6 +920,7 @@ def test_multi_system_registry_campaign_creation_and_switch(tmp_path: Path) -> N
     dnd_state = r_dnd.json()["state"]
     assert dnd_state["game_system"] == "dnd5e"
     assert dnd_state["show_grid"] is True
+    assert dnd_state["snap_to_grid"] is True
     dnd_id = r_dnd.json()["campaign"]["id"]
 
     camps = client.get("/api/campaigns").json()["campaigns"]
@@ -1032,11 +1033,12 @@ def test_dnd5e_initiative_turns_privacy_and_hp_ac_filtering(tmp_path: Path) -> N
         ws_display.receive_json()
         assert r_prev.json()["state"]["initiative"]["round"] == 1
 
-        # Toggle griglia 5 ft
-        r_grid = client.patch("/api/map/options", json={"show_grid": False})
+        # Toggle griglia 5 ft e snap griglia
+        r_grid = client.patch("/api/map/options", json={"show_grid": False, "snap_to_grid": False})
         assert r_grid.status_code == 200
         d_grid = ws_display.receive_json()["state"]
         assert d_grid["show_grid"] is False
+        assert d_grid["snap_to_grid"] is False
 
         # Assicura che ambush non sia trapelato
         assert all(t["id"] != ambush["id"] for t in d_grid["tokens"])
@@ -1045,6 +1047,7 @@ def test_dnd5e_initiative_turns_privacy_and_hp_ac_filtering(tmp_path: Path) -> N
     restored = TestClient(create_app(assets_dir=assets_dir, state_file=state_file)).get("/api/state").json()["state"]
     assert restored["game_system"] == "dnd5e"
     assert restored["show_grid"] is False
+    assert restored["snap_to_grid"] is False
     assert len(restored["initiative"]["entries"]) == 3
 
 

@@ -661,8 +661,8 @@ body {
 }
 
 .token-disc {
-  width: 100%;
-  height: 100%;
+  width: 88%;
+  height: 88%;
   border-radius: 50%;
   border: 2px solid var(--token-color, var(--accent-pg));
   background: var(--token-color, var(--accent-pg));

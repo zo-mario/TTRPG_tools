@@ -392,6 +392,8 @@ def create_app(
             store.set_show_prop_names(payload.show_prop_names)
         if payload.show_grid is not None:
             store.set_show_grid(payload.show_grid)
+        if payload.snap_to_grid is not None:
+            store.set_snap_to_grid(payload.snap_to_grid)
         await ws_manager.broadcast_state(store.state)
         return {"state": store.state.to_gm_payload()}
 

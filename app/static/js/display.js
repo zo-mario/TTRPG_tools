@@ -67,14 +67,23 @@ function getMapWidthFt(state) {
 }
 
 function getTokenWidthPercent(diameterFt, state) {
-  const mapFt = Math.max(1, getMapWidthFt(state));
+  const mapFt =
+    state && state.map_grid_cols && state.map_grid_cols > 0
+      ? state.map_grid_cols * FEET_PER_SQUARE
+      : Math.max(1, getMapWidthFt(state));
   const ratio = Math.max(0.005, Math.min(1, (diameterFt || 5) / mapFt));
   return ratio * 100;
 }
 
 function getPropSizePercent(prop, state) {
-  const mapWidthFt = Math.max(1, getMapWidthFt(state));
-  const mapHeightFt = Math.max(1, mapWidthFt / currentMapRatio);
+  const mapWidthFt =
+    state && state.map_grid_cols && state.map_grid_cols > 0
+      ? state.map_grid_cols * FEET_PER_SQUARE
+      : Math.max(1, getMapWidthFt(state));
+  const mapHeightFt =
+    state && state.map_grid_rows && state.map_grid_rows > 0
+      ? state.map_grid_rows * FEET_PER_SQUARE
+      : Math.max(1, mapWidthFt / currentMapRatio);
   const wPct = Math.max(0.8, Math.min(100, ((prop.width_ft || 5) / mapWidthFt) * 100));
   const hPct = Math.max(0.8, Math.min(100, ((prop.height_ft || 5) / mapHeightFt) * 100));
   return { wPct, hPct };

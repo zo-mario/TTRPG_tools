@@ -177,6 +177,11 @@ class StateStore:
         self.save()
         return self._state
 
+    def set_snap_to_grid(self, snap_to_grid: bool) -> SessionState:
+        self._state.snap_to_grid = snap_to_grid
+        self.save()
+        return self._state
+
     def set_background(self, background: str | None) -> SessionState:
         self._state.background = background
         self.save()

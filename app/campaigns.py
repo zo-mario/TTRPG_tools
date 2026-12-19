@@ -162,6 +162,7 @@ class CampaignStore:
                 active_campaign_id=slug,
                 game_system=game_system,
                 show_grid=(game_system == "dnd5e"),
+                snap_to_grid=(game_system == "dnd5e"),
             )
 
         campaign = Campaign(id=slug, name=name.strip(), state=new_state, scenarios=[])
@@ -232,6 +233,7 @@ class CampaignStore:
             map_scale_unit=state.map_scale_unit,
             show_token_names=state.show_token_names,
             show_grid=state.show_grid,
+            snap_to_grid=state.snap_to_grid,
             tokens=[t.model_copy(deep=True) for t in state.tokens],
             props=[p.model_copy(deep=True) for p in state.props],
             masks=[m.model_copy(deep=True) for m in state.masks],
@@ -291,6 +293,7 @@ class CampaignStore:
                 "map_scale_unit": scenario.map_scale_unit,
                 "show_token_names": scenario.show_token_names,
                 "show_grid": scenario.show_grid,
+                "snap_to_grid": scenario.snap_to_grid,
                 "ruler": None,
                 "tokens": final_tokens,
                 "props": [MapProp.model_validate(p.model_dump()) for p in scenario.props],

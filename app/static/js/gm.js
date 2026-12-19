@@ -75,6 +75,8 @@ const showTokenNamesToggleEl = document.getElementById("show-token-names-toggle"
 const rulerPublicToggleEl = document.getElementById("ruler-public-toggle");
 const gridToggleWrapEl = document.getElementById("grid-toggle-wrap");
 const showGridToggleEl = document.getElementById("show-grid-toggle");
+const snapGridToggleWrapEl = document.getElementById("snap-grid-toggle-wrap");
+const snapGridToggleEl = document.getElementById("snap-grid-toggle");
 const initCombatToolbarWrapEl = document.getElementById("init-combat-toolbar-wrap");
 const showInitCombatToggleEl = document.getElementById("show-init-combat-toggle");
 const mapScaleWidthInputEl = document.getElementById("map-scale-width");
@@ -440,16 +442,117 @@ function getMapWidthFt(state) {
 }
 
 function getTokenWidthPercent(diameterFt, state) {
-  const mapFt = Math.max(1, getMapWidthFt(state));
+  const mapFt =
+    state && state.map_grid_cols && state.map_grid_cols > 0
+      ? state.map_grid_cols * FEET_PER_SQUARE
+      : Math.max(1, getMapWidthFt(state));
   return Math.max(0.005, Math.min(1, (diameterFt || 5) / mapFt)) * 100;
 }
 
 function getPropSizePercent(prop, state) {
-  const mapWidthFt = Math.max(1, getMapWidthFt(state));
-  const mapHeightFt = Math.max(1, mapWidthFt / gmMapRatio);
+  const mapWidthFt =
+    state && state.map_grid_cols && state.map_grid_cols > 0
+      ? state.map_grid_cols * FEET_PER_SQUARE
+      : Math.max(1, getMapWidthFt(state));
+  const mapHeightFt =
+    state && state.map_grid_rows && state.map_grid_rows > 0
+      ? state.map_grid_rows * FEET_PER_SQUARE
+      : Math.max(1, mapWidthFt / gmMapRatio);
   const wPct = Math.max(0.8, Math.min(100, ((prop.width_ft || 5) / mapWidthFt) * 100));
   const hPct = Math.max(0.8, Math.min(100, ((prop.height_ft || 5) / mapHeightFt) * 100));
   return { wPct, hPct };
+}
+
+/* --------------------------------------------------------------------------
+   Snap into place sulla griglia 5 ft (esclusivo per D&D 5e; Alt = mano libera)
+   -------------------------------------------------------------------------- */
+
+function getGridDimensions(state) {
+  const cols =
+    state && state.map_grid_cols && state.map_grid_cols > 0
+      ? state.map_grid_cols
+      : Math.max(2, getMapWidthFt(state) / FEET_PER_SQUARE);
+  const rows =
+    state && state.map_grid_rows && state.map_grid_rows > 0
+      ? state.map_grid_rows
+      : Math.max(2, cols / gmMapRatio);
+  return { cols, rows };
+}
+
+function isSnapEnabled(event) {
+  if (!currentState || currentState.game_system !== "dnd5e" || !currentState.snap_to_grid) {
+    return false;
+  }
+  if (event && event.altKey) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Aggancia una coordinata normalizzata su un asse in base a quante caselle occupa l'oggetto:
+ * - <= 0.6 caselle (Minuscolo): centri dei 4 quadranti della casella;
+ * - numero PARI di caselle (2x2 Grande, 4x4 Mastodontica): incrocio delle linee griglia;
+ * - numero DISPARI di caselle (1x1 Medio, 3x3 Enorme): centro della casella.
+ */
+function snapAxisBySquares(norm, totalCells, spanSquares) {
+  const n = Math.max(1, totalCells);
+  if (spanSquares <= 0.6) {
+    const sub = n * 2;
+    const idx = Math.max(0, Math.min(sub - 1, Math.floor(norm * sub)));
+    return clamp01((idx + 0.5) / sub);
+  }
+  const count = Math.max(1, Math.round(spanSquares));
+  const half = Math.floor(count / 2);
+  if (count % 2 === 0) {
+    const minLine = Math.min(half, Math.floor(n / 2));
+    const maxLine = Math.max(minLine, Math.floor(n) - minLine);
+    const line = Math.max(minLine, Math.min(maxLine, Math.round(norm * n)));
+    return clamp01(line / n);
+  }
+  const minCell = Math.min(half, Math.max(0, Math.floor(n) - 1));
+  const maxCell = Math.max(minCell, Math.floor(n) - 1 - half);
+  const cell = Math.max(minCell, Math.min(maxCell, Math.floor(norm * n)));
+  return clamp01((cell + 0.5) / n);
+}
+
+function snapTokenCoords(x, y, diameterFt, event) {
+  if (!isSnapEnabled(event)) return [x, y];
+  const { cols, rows } = getGridDimensions(currentState);
+  const ft = diameterFt || 5;
+  const span = ft <= 3.0 ? 0.5 : Math.max(1, Math.round(ft / FEET_PER_SQUARE));
+  return [snapAxisBySquares(x, cols, span), snapAxisBySquares(y, rows, span)];
+}
+
+function snapPropCoords(x, y, prop, event) {
+  if (!isSnapEnabled(event)) return [x, y];
+  const { cols, rows } = getGridDimensions(currentState);
+  const quarterTurns = Math.round((((prop && prop.rotation) || 0) % 180) / 90) % 2;
+  const effW = quarterTurns === 1 ? prop.height_ft || 5 : prop.width_ft || 5;
+  const effH = quarterTurns === 1 ? prop.width_ft || 5 : prop.height_ft || 5;
+
+  // Muri o porte sottili (<= 3 ft su un asse) si agganciano direttamente sul lato della griglia
+  const snappedX =
+    effW <= 3.0
+      ? clamp01(Math.round(x * cols) / cols)
+      : snapAxisBySquares(x, cols, Math.max(1, Math.round(effW / FEET_PER_SQUARE)));
+  const snappedY =
+    effH <= 3.0
+      ? clamp01(Math.round(y * rows) / rows)
+      : snapAxisBySquares(y, rows, Math.max(1, Math.round(effH / FEET_PER_SQUARE)));
+  return [snappedX, snappedY];
+}
+
+function snapIntersectionCoords(x, y, event) {
+  if (!isSnapEnabled(event)) return [x, y];
+  const { cols, rows } = getGridDimensions(currentState);
+  return [clamp01(Math.round(x * cols) / cols), clamp01(Math.round(y * rows) / rows)];
+}
+
+function snapCellCenterCoords(x, y, event) {
+  if (!isSnapEnabled(event)) return [x, y];
+  const { cols, rows } = getGridDimensions(currentState);
+  return [snapAxisBySquares(x, cols, 1), snapAxisBySquares(y, rows, 1)];
 }
 
 function formatTokenDiameter(diameterFt, state) {
@@ -547,6 +650,7 @@ function applySystemUi(systemId) {
   fearPanelEl.classList.toggle("is-hidden", !feats.fear_tracker);
   initiativePanelEl.classList.toggle("is-hidden", !feats.initiative_tracker);
   gridToggleWrapEl.classList.toggle("is-hidden", !feats.grid_overlay);
+  snapGridToggleWrapEl.classList.toggle("is-hidden", !feats.grid_overlay);
   initCombatToolbarWrapEl.classList.toggle("is-hidden", !feats.initiative_tracker);
   editTokenDndSectionEl.classList.toggle("is-hidden", !feats.token_hp_ac);
   createTokenDndRowEl.classList.toggle("is-hidden", !feats.token_hp_ac);
@@ -574,9 +678,13 @@ function applySystemUi(systemId) {
     btn.addEventListener("click", () => {
       const token = getSelectedToken();
       if (token) {
-        sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", {
-          diameter_ft: preset.diameter_ft,
-        });
+        const patch = { diameter_ft: preset.diameter_ft };
+        if (isSnapEnabled()) {
+          const [sx, sy] = snapTokenCoords(token.x, token.y, preset.diameter_ft);
+          patch.x = Number(sx.toFixed(4));
+          patch.y = Number(sy.toFixed(4));
+        }
+        sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", patch);
       }
     });
     editSizePresetsEl.appendChild(btn);
@@ -1637,8 +1745,10 @@ function attachPropDragHandlers(el, propId) {
     const rect = gmMapFrameEl.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
 
-    const normX = clamp01((event.clientX - rect.left) / rect.width);
-    const normY = clamp01((event.clientY - rect.top) / rect.height);
+    const rawX = clamp01((event.clientX - rect.left) / rect.width);
+    const rawY = clamp01((event.clientY - rect.top) / rect.height);
+    const propObj = currentState && (currentState.props || []).find((p) => p.id === propId);
+    const [normX, normY] = snapPropCoords(rawX, rawY, propObj || { width_ft: 5, height_ft: 5 }, event);
     draggingProp.lastX = normX;
     draggingProp.lastY = normY;
 
@@ -1931,8 +2041,10 @@ function attachTokenDragHandlers(el, tokenId) {
     const rect = gmMapFrameEl.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
 
-    const normX = clamp01((event.clientX - rect.left) / rect.width);
-    const normY = clamp01((event.clientY - rect.top) / rect.height);
+    const rawX = clamp01((event.clientX - rect.left) / rect.width);
+    const rawY = clamp01((event.clientY - rect.top) / rect.height);
+    const tokObj = currentState && (currentState.tokens || []).find((t) => t.id === tokenId);
+    const [normX, normY] = snapTokenCoords(rawX, rawY, tokObj ? tokObj.diameter_ft : 5, event);
     draggingToken.lastX = normX;
     draggingToken.lastY = normY;
 
@@ -2640,6 +2752,7 @@ function renderState(state, meta) {
   }
   mapScaleUnitSelectEl.value = state.map_scale_unit || "ft";
   showGridToggleEl.checked = Boolean(state.show_grid);
+  snapGridToggleEl.checked = Boolean(state.snap_to_grid);
 
   // Aggiorna la checkbox globale (spuntata se tutti accesi, indeterminata se misti)
   const tokensList = state.tokens || [];
@@ -2795,6 +2908,9 @@ initSizeButtons.forEach((btn) => {
 
 showGridToggleEl.addEventListener("change", () => {
   sendApi("/api/map/options", "PATCH", { show_grid: showGridToggleEl.checked });
+});
+snapGridToggleEl.addEventListener("change", () => {
+  sendApi("/api/map/options", "PATCH", { snap_to_grid: snapGridToggleEl.checked });
 });
 
 document.getElementById("open-display-btn").addEventListener("click", () => {
@@ -3142,10 +3258,11 @@ gmMapFrameEl.addEventListener("pointerdown", (event) => {
   const rect = gmMapFrameEl.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return;
 
-  const x1 = clamp01((event.clientX - rect.left) / rect.width);
-  const y1 = clamp01((event.clientY - rect.top) / rect.height);
+  const rawX1 = clamp01((event.clientX - rect.left) / rect.width);
+  const rawY1 = clamp01((event.clientY - rect.top) / rect.height);
 
   if (maskPolyToolActive) {
+    const [x1, y1] = snapIntersectionCoords(rawX1, rawY1, event);
     // Clic vicino al primo vertice -> chiude subito il poligono
     if (isNearFirstPolyPoint(x1, y1, rect)) {
       commitMaskPolygon();
@@ -3169,9 +3286,11 @@ gmMapFrameEl.addEventListener("pointerdown", (event) => {
   gmMapFrameEl.setPointerCapture(event.pointerId);
 
   if (rulerToolActive) {
+    const [x1, y1] = snapCellCenterCoords(rawX1, rawY1, event);
     measuringState = { x1, y1, x2: x1, y2: y1, lastSentAt: 0 };
     renderGmRuler({ x1, y1, x2: x1, y2: y1, visible_to_players: rulerPublicToggleEl.checked });
   } else if (maskToolActive) {
+    const [x1, y1] = snapIntersectionCoords(rawX1, rawY1, event);
     maskingDraft = { x1, y1, x2: x1, y2: y1 };
     gmMaskDraftEl.classList.remove("is-hidden");
     updateMaskDraftRect();
@@ -3208,10 +3327,11 @@ gmMapFrameEl.addEventListener("pointermove", (event) => {
   const rect = gmMapFrameEl.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return;
 
-  const nx = clamp01((event.clientX - rect.left) / rect.width);
-  const ny = clamp01((event.clientY - rect.top) / rect.height);
+  const rawNx = clamp01((event.clientX - rect.left) / rect.width);
+  const rawNy = clamp01((event.clientY - rect.top) / rect.height);
 
   if (measuringState) {
+    const [nx, ny] = snapCellCenterCoords(rawNx, rawNy, event);
     measuringState.x2 = nx;
     measuringState.y2 = ny;
     const rulerObj = {
@@ -3229,10 +3349,12 @@ gmMapFrameEl.addEventListener("pointermove", (event) => {
       streamRulerMove(rulerObj);
     }
   } else if (maskingDraft) {
+    const [nx, ny] = snapIntersectionCoords(rawNx, rawNy, event);
     maskingDraft.x2 = nx;
     maskingDraft.y2 = ny;
     updateMaskDraftRect();
   } else if (maskPolyToolActive && maskPolyPoints.length > 0) {
+    const [nx, ny] = snapIntersectionCoords(rawNx, rawNy, event);
     maskPolyHover = [nx, ny];
     renderMaskPolyDraft();
   }
@@ -3320,8 +3442,10 @@ gmMapFrameEl.addEventListener("click", (event) => {
   const rect = gmMapFrameEl.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return;
 
-  const normX = clamp01((event.clientX - rect.left) / rect.width);
-  const normY = clamp01((event.clientY - rect.top) / rect.height);
+  const rawX = clamp01((event.clientX - rect.left) / rect.width);
+  const rawY = clamp01((event.clientY - rect.top) / rect.height);
+  const selectedTok = getSelectedToken();
+  const [normX, normY] = snapTokenCoords(rawX, rawY, selectedTok ? selectedTok.diameter_ft : 5, event);
   streamTokenMove(selectedTokenId, normX, normY, true);
 });
 
@@ -3477,6 +3601,8 @@ tokenCreateFormEl.addEventListener("submit", async (event) => {
 
   const offsetX = (Math.random() - 0.5) * 0.14;
   const offsetY = (Math.random() - 0.5) * 0.14;
+  const diameterFt = Number.parseFloat(tokenSizeSelectEl.value) || 5.0;
+  const [spawnX, spawnY] = snapTokenCoords(clamp01(0.5 + offsetX), clamp01(0.5 + offsetY), diameterFt);
   const hpMaxParsed = Number.parseInt(tokenHpMaxInputEl.value, 10);
   const acParsed = Number.parseInt(tokenAcInputEl.value, 10);
   const payload = {
@@ -3485,9 +3611,9 @@ tokenCreateFormEl.addEventListener("submit", async (event) => {
     color: tokenColorInputEl.value,
     icon: selectedCreateImage ? null : selectedCreateIcon,
     image: selectedCreateImage || null,
-    diameter_ft: Number.parseFloat(tokenSizeSelectEl.value) || 5.0,
-    x: Number(clamp01(0.5 + offsetX).toFixed(4)),
-    y: Number(clamp01(0.5 + offsetY).toFixed(4)),
+    diameter_ft: diameterFt,
+    x: Number(spawnX.toFixed(4)),
+    y: Number(spawnY.toFixed(4)),
     visible: !tokenHiddenCheckboxEl.checked,
   };
   if (!Number.isNaN(hpMaxParsed) && hpMaxParsed >= 1) {
@@ -3586,6 +3712,14 @@ propCreateFormEl.addEventListener("submit", async (event) => {
   const offsetX = (Math.random() - 0.5) * 0.14;
   const offsetY = (Math.random() - 0.5) * 0.14;
 
+  const widthFt = Number.parseFloat(propWidthInputEl.value) || preset.width_ft;
+  const heightFt = Number.parseFloat(propHeightInputEl.value) || preset.height_ft;
+  const [spawnX, spawnY] = snapPropCoords(
+    clamp01(0.5 + offsetX),
+    clamp01(0.5 + offsetY),
+    { width_ft: widthFt, height_ft: heightFt, rotation: 0 },
+  );
+
   const response = await sendApi("/api/props", "POST", {
     name,
     category: preset.category,
@@ -3593,10 +3727,10 @@ propCreateFormEl.addEventListener("submit", async (event) => {
     shape: preset.shape,
     color: propColorInputEl.value || preset.color,
     image: selectedCreatePropImage || null,
-    width_ft: Number.parseFloat(propWidthInputEl.value) || preset.width_ft,
-    height_ft: Number.parseFloat(propHeightInputEl.value) || preset.height_ft,
-    x: Number(clamp01(0.5 + offsetX).toFixed(4)),
-    y: Number(clamp01(0.5 + offsetY).toFixed(4)),
+    width_ft: widthFt,
+    height_ft: heightFt,
+    x: Number(spawnX.toFixed(4)),
+    y: Number(spawnY.toFixed(4)),
     visible: !propHiddenCheckboxEl.checked,
     show_name: propShowNameCheckboxEl.checked,
   });
