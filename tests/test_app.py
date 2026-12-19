@@ -898,3 +898,152 @@ def test_masks_styles_polygons_validation_and_persistence(tmp_path: Path) -> Non
     assert restored["masks"][1]["style"] == "arcane"
     assert restored["masks"][1]["points"] == l_room_points
 
+
+def test_multi_system_registry_campaign_creation_and_switch(tmp_path: Path) -> None:
+    client, assets_dir, state_file = _make_client(tmp_path)
+
+    systems = client.get("/api/systems").json()["systems"]
+    ids = [s["id"] for s in systems]
+    assert "daggerheart" in ids and "dnd5e" in ids
+
+    # Campagna predefinita parte su Daggerheart
+    initial_state = client.get("/api/state").json()["state"]
+    assert initial_state["game_system"] == "daggerheart"
+    default_id = initial_state["active_campaign_id"]
+
+    # Crea una nuova campagna scegliendo D&D 5e
+    r_dnd = client.post(
+        "/api/campaigns",
+        json={"name": "Phandelver", "game_system": "dnd5e", "copy_current": False},
+    )
+    assert r_dnd.status_code == 201
+    dnd_state = r_dnd.json()["state"]
+    assert dnd_state["game_system"] == "dnd5e"
+    assert dnd_state["show_grid"] is True
+    dnd_id = r_dnd.json()["campaign"]["id"]
+
+    camps = client.get("/api/campaigns").json()["campaigns"]
+    dnd_entry = next(c for c in camps if c["id"] == dnd_id)
+    assert dnd_entry["game_system"] == "dnd5e"
+
+    # Ritornare alla campagna Daggerheart ripristina il sistema Daggerheart
+    r_back = client.post(f"/api/campaigns/{default_id}/select")
+    assert r_back.status_code == 200
+    assert r_back.json()["state"]["game_system"] == "daggerheart"
+
+    # Switch manuale del sistema sulla campagna attiva + persistenza su riavvio
+    assert client.put("/api/system", json={"game_system": "dnd5e"}).status_code == 200
+    assert client.put("/api/system", json={"game_system": "invalido"}).status_code == 422
+
+    restored = TestClient(create_app(assets_dir=assets_dir, state_file=state_file)).get("/api/state").json()["state"]
+    assert restored["game_system"] == "dnd5e"
+
+
+def test_dnd5e_initiative_turns_privacy_and_hp_ac_filtering(tmp_path: Path) -> None:
+    client, assets_dir, state_file = _make_client(tmp_path)
+
+    # Avvia una campagna D&D 5e
+    r_c = client.post("/api/campaigns", json={"name": "Dungeon 5e", "game_system": "dnd5e"})
+    assert r_c.status_code == 201
+
+    with (
+        client,
+        client.websocket_connect("/ws?role=display") as ws_display,
+    ):
+        ws_display.receive_json()
+
+        # 1. Crea PG visibile (PF numerici visibili, 5 PF temp, CA 16 privata)
+        pg = client.post(
+            "/api/tokens",
+            json={
+                "name": "Thorin",
+                "kind": "pg",
+                "hp_max": 30,
+                "hp_current": 30,
+                "hp_temp": 5,
+                "ac": 16,
+                "hp_display": "numbers",
+                "visible": True,
+            },
+        ).json()["token"]
+        ws_display.receive_json()
+
+        # Danno di 15 PF: assorbe prima i 5 PF temporanei, poi toglie 10 ai PF attuali (30 -> 20)
+        r_dmg_pg = client.patch(f"/api/tokens/{pg['id']}", json={"hp_delta": -15})
+        assert r_dmg_pg.status_code == 200
+        assert r_dmg_pg.json()["token"]["hp_temp"] == 0
+        assert r_dmg_pg.json()["token"]["hp_current"] == 20
+        ws_display.receive_json()
+
+        # 2. Crea Nemico visibile (solo stato narrativo, CA 14 privata) e porta sotto il 50%
+        gob = client.post(
+            "/api/tokens",
+            json={
+                "name": "Goblin",
+                "kind": "enemy",
+                "hp_max": 20,
+                "hp_current": 20,
+                "ac": 14,
+                "hp_display": "status",
+                "visible": True,
+            },
+        ).json()["token"]
+        ws_display.receive_json()
+        client.patch(f"/api/tokens/{gob['id']}", json={"hp_delta": -12})
+        d_hp = ws_display.receive_json()["state"]
+
+        # Verifica privacy rigorosa su /display: mai CA, mai numeri PF se hp_display="status"
+        d_pg = next(t for t in d_hp["tokens"] if t["id"] == pg["id"])
+        d_gob = next(t for t in d_hp["tokens"] if t["id"] == gob["id"])
+        assert d_pg["ac"] is None
+        assert d_pg["hp_current"] == 20 and d_pg["hp_max"] == 30
+        assert d_gob["ac"] is None
+        assert d_gob["hp_current"] is None and d_gob["hp_max"] is None
+        assert d_gob["hp_label"] == "Sanguinante"
+
+        # 3. Nemico nascosto (imboscata): non deve comparire né tra i token né in iniziativa su /display
+        ambush = client.post(
+            "/api/tokens",
+            json={"name": "Assassino", "kind": "enemy", "hp_max": 45, "ac": 17, "visible": False},
+        ).json()["token"]
+        ws_display.receive_json()
+
+        # 4. Importa i token in iniziativa e testa turni/round e privacy
+        r_imp = client.post("/api/initiative/import-tokens", json={"roll_enemies": False})
+        assert r_imp.status_code == 200
+        d_init = ws_display.receive_json()["state"]
+        gm_entries = r_imp.json()["state"]["initiative"]["entries"]
+        assert len(gm_entries) == 3
+        # Su /display ci sono solo Thorin e Goblin (Assassino è filtrato perché token nascosto!)
+        display_names = [e["name"] for e in d_init["initiative"]["entries"]]
+        assert "Thorin" in display_names and "Goblin" in display_names
+        assert "Assassino" not in display_names
+
+        # Avanza 3 volte i turni su 3 partecipanti -> passa dal Round 1 al Round 2
+        for _ in range(3):
+            r_step = client.post("/api/initiative/next")
+            assert r_step.status_code == 200
+            ws_display.receive_json()
+        assert r_step.json()["state"]["initiative"]["round"] == 2
+
+        # Torna indietro di 1 turno -> rientra al Round 1
+        r_prev = client.post("/api/initiative/prev")
+        assert r_prev.status_code == 200
+        ws_display.receive_json()
+        assert r_prev.json()["state"]["initiative"]["round"] == 1
+
+        # Toggle griglia 5 ft
+        r_grid = client.patch("/api/map/options", json={"show_grid": False})
+        assert r_grid.status_code == 200
+        d_grid = ws_display.receive_json()["state"]
+        assert d_grid["show_grid"] is False
+
+        # Assicura che ambush non sia trapelato
+        assert all(t["id"] != ambush["id"] for t in d_grid["tokens"])
+
+    # Verifica persistenza su disco dopo riavvio
+    restored = TestClient(create_app(assets_dir=assets_dir, state_file=state_file)).get("/api/state").json()["state"]
+    assert restored["game_system"] == "dnd5e"
+    assert restored["show_grid"] is False
+    assert len(restored["initiative"]["entries"]) == 3
+

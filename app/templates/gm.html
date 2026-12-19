@@ -3,18 +3,22 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Daggerheart — Console Master</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=7" />
+  <title>TTRPG Table — Console Master</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=8" />
 </head>
 <body class="gm-body">
   <!-- Barra superiore della Console Master -->
   <header class="gm-header">
     <div class="gm-header-title">
-      <h1>Daggerheart &middot; Console Master</h1>
+      <h1 id="gm-header-brand">TTRPG Table &middot; Console Master</h1>
+      <span id="gm-system-pill" class="system-pill">Daggerheart</span>
       <span id="ws-status" class="status-pill status-offline">Disconnesso</span>
       <span id="display-count" class="status-pill">Display: 0</span>
     </div>
     <div class="gm-header-actions">
+      <button type="button" id="open-launcher-btn" class="btn btn-secondary btn-sm" title="Scegli una campagna o creane una nuova con un altro GdR">
+        Campagne / GdR
+      </button>
       <button type="button" id="refresh-assets-btn" class="btn btn-secondary btn-sm">
         &#8635; Aggiorna file
       </button>
@@ -41,7 +45,7 @@
   <main class="gm-layout">
     <!-- Colonna sinistra: controlli rapidi sempre accessibili -->
     <section class="gm-sidebar">
-      <!-- Sezione 0: Selettore rapido Campagna attiva -->
+      <!-- Sezione 0: Selettore rapido Campagna attiva e Sistema GdR -->
       <article class="panel panel-compact">
         <div class="panel-header-row">
           <h2 class="panel-title">Campagna attiva</h2>
@@ -54,20 +58,27 @@
             Gestisci
           </button>
         </div>
+        <div class="inline-form">
+          <label for="active-system-select" class="field-label">Sistema</label>
+          <select id="active-system-select" class="input input-xs" aria-label="Sistema di gioco campagna attiva">
+            <option value="daggerheart">Daggerheart</option>
+            <option value="dnd5e">Dungeons &amp; Dragons 5e</option>
+          </select>
+        </div>
       </article>
 
       <!-- Sezione 1: Cambio rapido di vista -->
       <article class="panel">
         <h2 class="panel-title">Modalità Schermo Giocatori</h2>
         <div class="mode-switcher" role="group" aria-label="Cambio vista">
-          <button type="button" class="btn mode-btn" data-mode="fear">Solo Paura</button>
+          <button type="button" id="mode-idle-btn" class="btn mode-btn" data-mode="fear">Solo Paura</button>
           <button type="button" class="btn mode-btn" data-mode="narrative">Narrativa</button>
           <button type="button" class="btn mode-btn" data-mode="combat">Combattimento</button>
         </div>
       </article>
 
-      <!-- Sezione 2: Gestione Punti Paura -->
-      <article class="panel">
+      <!-- Sezione 2A (Daggerheart): Gestione Punti Paura -->
+      <article id="fear-panel" class="panel">
         <div class="panel-header-row">
           <h2 class="panel-title">Punti Paura (Fear)</h2>
           <button type="button" id="fear-reset-btn" class="btn btn-ghost btn-sm">Azzera</button>
@@ -114,6 +125,52 @@
         </div>
       </article>
 
+      <!-- Sezione 2B (D&D 5e): Tracker Iniziativa e Round -->
+      <article id="initiative-panel" class="panel is-hidden">
+        <div class="panel-header-row">
+          <h2 class="panel-title">Iniziativa &middot; Round <span id="gm-init-round">1</span></h2>
+          <button type="button" id="init-clear-btn" class="btn btn-ghost btn-sm">Azzera</button>
+        </div>
+
+        <div class="gm-init-controls">
+          <button type="button" id="init-prev-btn" class="btn btn-secondary btn-sm">&#9664; Turno prec.</button>
+          <button type="button" id="init-next-btn" class="btn btn-primary btn-sm">Prossimo turno &#9654;</button>
+        </div>
+
+        <div class="gm-init-controls">
+          <button type="button" id="init-import-btn" class="btn btn-secondary btn-sm" title="Importa i token dalla mappa (tira 1d20 automatico per i nemici)">+ Importa token</button>
+          <button type="button" id="init-sort-btn" class="btn btn-secondary btn-sm">&#8597; Ordina</button>
+        </div>
+
+        <form id="init-add-form" class="inline-form">
+          <input id="init-name-input" type="text" maxlength="40" class="input" placeholder="Nome partecipante..." required />
+          <select id="init-kind-select" class="input input-unit" aria-label="Tipo partecipante">
+            <option value="pg">PG</option>
+            <option value="enemy">Nem.</option>
+          </select>
+          <input id="init-score-input" type="number" min="-20" max="99" value="12" class="input gm-init-score-input" aria-label="Valore iniziativa" />
+          <button type="submit" class="btn btn-secondary btn-sm">+</button>
+        </form>
+
+        <div id="gm-init-list" class="gm-init-list"></div>
+
+        <div class="control-stack">
+          <label class="toggle-row">
+            <input id="init-visible-toggle" type="checkbox" checked />
+            <span>Mostra Iniziativa ai giocatori</span>
+          </label>
+        </div>
+
+        <div class="size-selector">
+          <span class="field-label">Dimensione tracker giocatori</span>
+          <div class="segmented" role="group" aria-label="Dimensione Iniziativa">
+            <button type="button" class="btn btn-sm init-size-btn" data-size="sm">Piccolo</button>
+            <button type="button" class="btn btn-sm init-size-btn" data-size="md">Medio</button>
+            <button type="button" class="btn btn-sm init-size-btn" data-size="lg">Grande</button>
+          </div>
+        </div>
+      </article>
+
       <!-- Sezione 3: Anteprima compatta di ciò che vedono i giocatori -->
       <article class="panel">
         <div class="panel-header-row">
@@ -127,6 +184,7 @@
           <!-- Mini mappa con soli oggetti/token visibili e maschere attive -->
           <div id="preview-map-frame" class="map-frame is-hidden">
             <img id="preview-map-image" class="map-image is-hidden" alt="" />
+            <div id="preview-grid-layer" class="grid-overlay is-hidden"></div>
             <div id="preview-prop-layer" class="prop-layer"></div>
             <div id="preview-token-layer" class="token-layer"></div>
             <div id="preview-mask-layer" class="mask-layer"></div>
@@ -141,6 +199,14 @@
             <span class="fear-label">PAURA</span>
             <span id="preview-fear-number" class="fear-number">0</span>
             <div id="preview-fear-pips" class="fear-pips"></div>
+          </div>
+
+          <div id="preview-initiative-widget" class="initiative-widget is-hidden">
+            <div class="initiative-header">
+              <span class="initiative-title">INIZIATIVA</span>
+              <span id="preview-init-round" class="initiative-round">R1</span>
+            </div>
+            <div id="preview-init-list" class="initiative-entries"></div>
           </div>
         </div>
       </article>
@@ -225,6 +291,10 @@
               <input id="ruler-public-toggle" type="checkbox" checked />
               <span>Misura visibile</span>
             </label>
+            <label id="grid-toggle-wrap" class="toggle-row toggle-compact is-hidden" title="Mostra una griglia tattica da 5 ft (1,5 m) sopra la mappa">
+              <input id="show-grid-toggle" type="checkbox" />
+              <span>Griglia 5 ft</span>
+            </label>
           </div>
 
           <div class="map-toolbar-group map-scale-group" title="Larghezza reale stimata della mappa per calcolare distanze e proporzioni di token e ostacoli">
@@ -259,6 +329,7 @@
         <div id="gm-map-stage" class="gm-map-stage">
           <div id="gm-map-frame" class="map-frame map-frame-neutral">
             <img id="gm-map-image" class="map-image is-hidden" alt="Mappa combattimento" draggable="false" />
+            <div id="gm-grid-layer" class="grid-overlay is-hidden" aria-hidden="true"></div>
             <div id="gm-prop-layer" class="prop-layer"></div>
             <div id="gm-token-layer" class="token-layer"></div>
             <div id="gm-mask-layer" class="mask-layer gm-mask-layer"></div>
@@ -358,7 +429,7 @@
                   <span class="field-label">
                     Diametro token (in scala mappa): <strong id="edit-token-size-value">5 ft (1.5 m)</strong>
                   </span>
-                  <div class="preset-row">
+                  <div id="edit-size-presets" class="preset-row">
                     <button type="button" class="btn btn-sm size-preset-btn" data-diameter-ft="3.5">Piccolo</button>
                     <button type="button" class="btn btn-sm size-preset-btn" data-diameter-ft="5">Medio</button>
                     <button type="button" class="btn btn-sm size-preset-btn" data-diameter-ft="10">Grande</button>
@@ -367,6 +438,46 @@
                   </div>
                 </div>
                 <input id="edit-token-size-range" type="range" min="1" max="40" step="0.5" value="5" class="range-input" />
+              </div>
+
+              <!-- Sezione D&D 5e: PF, PF Temp, CA privata e visibilità salute su Display -->
+              <div id="edit-token-dnd-section" class="editor-section is-hidden">
+                <div class="panel-header-row">
+                  <span class="field-label">Punti Ferita e Classe Armatura (D&amp;D 5e)</span>
+                  <select id="edit-token-hp-display" class="input input-xs mask-style-select-inline" title="Cosa vedono i giocatori sullo schermo riguardo ai PF di questo token">
+                    <option value="hidden">Salute nascosta ai giocatori</option>
+                    <option value="status">Solo stato (Illeso / Sanguinante)</option>
+                    <option value="bar">Barra vita (senza numeri)</option>
+                    <option value="numbers">Barra + numeri PF</option>
+                  </select>
+                </div>
+                <div class="hp-stats-grid">
+                  <label class="field-group">
+                    <span class="field-label">PF Attuali</span>
+                    <input id="edit-token-hp-cur" type="number" min="0" max="9999" class="input" placeholder="—" />
+                  </label>
+                  <label class="field-group">
+                    <span class="field-label">PF Max</span>
+                    <input id="edit-token-hp-max" type="number" min="1" max="9999" class="input" placeholder="—" />
+                  </label>
+                  <label class="field-group">
+                    <span class="field-label">PF Temp</span>
+                    <input id="edit-token-hp-temp" type="number" min="0" max="999" class="input" value="0" />
+                  </label>
+                  <label class="field-group">
+                    <span class="field-label">CA (privata)</span>
+                    <input id="edit-token-ac" type="number" min="1" max="99" class="input" placeholder="—" />
+                  </label>
+                </div>
+                <div class="hp-quick-row">
+                  <span class="field-label">Danno / Cura rapidi:</span>
+                  <button type="button" class="btn btn-sm btn-danger-ghost hp-delta-btn" data-delta="-10">&minus;10</button>
+                  <button type="button" class="btn btn-sm btn-danger-ghost hp-delta-btn" data-delta="-5">&minus;5</button>
+                  <button type="button" class="btn btn-sm btn-danger-ghost hp-delta-btn" data-delta="-1">&minus;1</button>
+                  <button type="button" class="btn btn-sm btn-secondary hp-delta-btn" data-delta="1">+1</button>
+                  <button type="button" class="btn btn-sm btn-secondary hp-delta-btn" data-delta="5">+5</button>
+                  <button type="button" class="btn btn-sm btn-secondary hp-delta-btn" data-delta="10">+10</button>
+                </div>
               </div>
 
               <!-- Gestione Status -->
@@ -433,6 +544,18 @@
                     <option value="15">Enorme (15 ft / 4.5 m)</option>
                     <option value="20">Colossale (20 ft / 6 m)</option>
                   </select>
+                </label>
+              </div>
+
+              <!-- Campi rapidi opzionali D&D 5e (PF / CA) -->
+              <div id="create-token-dnd-row" class="form-row-2 is-hidden">
+                <label class="field-group">
+                  <span class="field-label">PF Max (opz.)</span>
+                  <input id="token-hp-max-input" type="number" min="1" max="9999" class="input" placeholder="Es. 24" />
+                </label>
+                <label class="field-group">
+                  <span class="field-label">CA privata (opz.)</span>
+                  <input id="token-ac-input" type="number" min="1" max="99" class="input" placeholder="Es. 15" />
                 </label>
               </div>
 
@@ -755,7 +878,12 @@
             <form id="campaign-create-form" class="control-stack">
               <div class="inline-form">
                 <label for="campaign-name-input" class="sr-only">Nome nuova campagna</label>
-                <input id="campaign-name-input" type="text" maxlength="60" class="input" placeholder="Nome nuova campagna (es. Cronache di Sablewood)" required />
+                <input id="campaign-name-input" type="text" maxlength="60" class="input" placeholder="Nome nuova campagna (es. La Miniera Perduta)" required />
+                <label for="campaign-system-select" class="sr-only">Sistema di gioco</label>
+                <select id="campaign-system-select" class="input mask-style-select-inline">
+                  <option value="daggerheart">Daggerheart</option>
+                  <option value="dnd5e">D&amp;D 5e</option>
+                </select>
                 <button type="submit" class="btn btn-primary btn-sm">+ Crea</button>
               </div>
               <label class="toggle-row toggle-compact">
@@ -800,6 +928,43 @@
     </section>
   </main>
 
+  <!-- Schermata iniziale: scelta campagna esistente o creazione nuova campagna con sistema GdR -->
+  <div id="campaign-launcher-overlay" class="launcher-overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="launcher-title">
+    <div class="launcher-card">
+      <div class="launcher-header">
+        <div>
+          <h2 id="launcher-title">Seleziona o crea una campagna</h2>
+          <p>Scegli la campagna con cui giocare questa sessione oppure creane una nuova scegliendo il sistema di gioco.</p>
+        </div>
+        <button type="button" id="launcher-close-btn" class="btn btn-ghost btn-sm">Chiudi &times;</button>
+      </div>
+
+      <div class="launcher-grid">
+        <section class="launcher-section">
+          <h3>Campagne esistenti</h3>
+          <div id="launcher-campaign-list" class="launcher-campaign-list"></div>
+        </section>
+
+        <section class="launcher-section">
+          <h3>Crea una nuova campagna</h3>
+          <form id="launcher-create-form" class="control-stack">
+            <label class="field-group">
+              <span class="field-label">Nome campagna</span>
+              <input id="launcher-campaign-name" type="text" maxlength="60" class="input" placeholder="Es. Cronache di Sablewood, Phandelver..." required />
+            </label>
+
+            <div class="field-group">
+              <span class="field-label">Sistema di gioco</span>
+              <div id="launcher-system-cards" class="system-choice-grid" role="radiogroup" aria-label="Scegli sistema di gioco"></div>
+            </div>
+
+            <button type="submit" class="btn btn-primary">+ Crea e inizia sessione</button>
+          </form>
+        </section>
+      </div>
+    </div>
+  </div>
+
   <!-- Overlay mostrato dopo lo spegnimento pulito del server -->
   <div id="shutdown-overlay" class="shutdown-overlay is-hidden" role="alert">
     <div class="shutdown-card">
@@ -809,7 +974,7 @@
     </div>
   </div>
 
-  <script src="/static/js/token_icons.js?v=7" defer></script>
-  <script src="/static/js/gm.js?v=7" defer></script>
+  <script src="/static/js/token_icons.js?v=8" defer></script>
+  <script src="/static/js/gm.js?v=8" defer></script>
 </body>
 </html>

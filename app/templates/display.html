@@ -3,21 +3,22 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Daggerheart — Schermo Giocatori</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=7" />
+  <title>TTRPG Table — Schermo Giocatori</title>
+  <link rel="stylesheet" href="/static/css/style.css?v=8" />
 </head>
 <body class="display-body">
   <!-- Contenitore a schermo intero, privo di menu o barre -->
-  <main id="display-stage" class="display-stage" data-mode="fear">
+  <main id="display-stage" class="display-stage" data-mode="fear" data-system="daggerheart">
     <!-- Area centrale per sfondo narrativo -->
     <div id="display-narrative-layer" class="display-scene-layer">
       <img id="display-bg-image" class="scene-image is-hidden" alt="" />
     </div>
 
-    <!-- Area centrale per mappa combattimento: Mappa -> Oggetti -> Token -> Maschere -> Righello -->
+    <!-- Area centrale per mappa combattimento: Mappa -> Griglia 5ft -> Oggetti -> Token -> Maschere -> Righello -->
     <div id="display-combat-layer" class="display-scene-layer is-hidden">
       <div id="display-map-frame" class="map-frame map-frame-neutral">
         <img id="display-map-image" class="map-image is-hidden" alt="" />
+        <div id="display-grid-layer" class="grid-overlay is-hidden" aria-hidden="true"></div>
         <div id="display-prop-layer" class="prop-layer"></div>
         <div id="display-token-layer" class="token-layer"></div>
         <div id="display-mask-layer" class="mask-layer"></div>
@@ -28,7 +29,7 @@
       </div>
     </div>
 
-    <!-- Indicatore Punti Paura: centrato in modalità Solo Paura, discreto in alto a destra nelle altre -->
+    <!-- Widget Daggerheart: Punti Paura -->
     <section
       id="display-fear-widget"
       class="fear-widget fear-size-md"
@@ -37,6 +38,19 @@
       <span class="fear-label">PAURA</span>
       <span id="display-fear-number" class="fear-number">0</span>
       <div id="display-fear-pips" class="fear-pips" aria-hidden="true"></div>
+    </section>
+
+    <!-- Widget D&D 5e: Tracker Iniziativa e Round -->
+    <section
+      id="display-initiative-widget"
+      class="initiative-widget init-size-md is-hidden"
+      aria-live="polite"
+    >
+      <div class="initiative-header">
+        <span class="initiative-title">INIZIATIVA</span>
+        <span id="display-initiative-round" class="initiative-round">ROUND 1</span>
+      </div>
+      <div id="display-initiative-list" class="initiative-entries"></div>
     </section>
   </main>
 
@@ -48,7 +62,7 @@
     </div>
   </div>
 
-  <script src="/static/js/token_icons.js?v=7" defer></script>
-  <script src="/static/js/display.js?v=7" defer></script>
+  <script src="/static/js/token_icons.js?v=8" defer></script>
+  <script src="/static/js/display.js?v=8" defer></script>
 </body>
 </html>

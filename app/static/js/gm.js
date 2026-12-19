@@ -5,15 +5,36 @@
    Righello, Finestra Giocatori e Anteprima Live.
    ========================================================================== */
 
-// --- Barra superiore, Campagna rapida e controlli Paura ---
+// --- Barra superiore, Sistema GdR, Campagna rapida e controlli Paura / Iniziativa ---
+const gmSystemPillEl = document.getElementById("gm-system-pill");
 const wsStatusEl = document.getElementById("ws-status");
 const displayCountEl = document.getElementById("display-count");
+const openLauncherBtnEl = document.getElementById("open-launcher-btn");
 const quickCampaignSelectEl = document.getElementById("quick-campaign-select");
+const activeSystemSelectEl = document.getElementById("active-system-select");
 const campaignScenariosBadgeEl = document.getElementById("campaign-scenarios-badge");
+const modeIdleBtnEl = document.getElementById("mode-idle-btn");
+const fearPanelEl = document.getElementById("fear-panel");
 const gmFearValueEl = document.getElementById("gm-fear-value");
 const fearDirectInputEl = document.getElementById("fear-direct-input");
 const fearVisibleToggleEl = document.getElementById("fear-visible-toggle");
 const fearPipsToggleEl = document.getElementById("fear-pips-toggle");
+
+// --- Pannello Iniziativa D&D 5e ---
+const initiativePanelEl = document.getElementById("initiative-panel");
+const gmInitRoundEl = document.getElementById("gm-init-round");
+const initClearBtnEl = document.getElementById("init-clear-btn");
+const initPrevBtnEl = document.getElementById("init-prev-btn");
+const initNextBtnEl = document.getElementById("init-next-btn");
+const initImportBtnEl = document.getElementById("init-import-btn");
+const initSortBtnEl = document.getElementById("init-sort-btn");
+const initAddFormEl = document.getElementById("init-add-form");
+const initNameInputEl = document.getElementById("init-name-input");
+const initKindSelectEl = document.getElementById("init-kind-select");
+const initScoreInputEl = document.getElementById("init-score-input");
+const gmInitListEl = document.getElementById("gm-init-list");
+const initVisibleToggleEl = document.getElementById("init-visible-toggle");
+const initSizeButtons = document.querySelectorAll(".init-size-btn");
 
 // --- Anteprima live giocatori ---
 const previewStageEl = document.getElementById("gm-preview");
@@ -21,6 +42,7 @@ const previewModeBadgeEl = document.getElementById("preview-mode-badge");
 const previewBgImageEl = document.getElementById("preview-bg-image");
 const previewMapFrameEl = document.getElementById("preview-map-frame");
 const previewMapImageEl = document.getElementById("preview-map-image");
+const previewGridLayerEl = document.getElementById("preview-grid-layer");
 const previewPropLayerEl = document.getElementById("preview-prop-layer");
 const previewTokenLayerEl = document.getElementById("preview-token-layer");
 const previewMaskLayerEl = document.getElementById("preview-mask-layer");
@@ -30,6 +52,9 @@ const previewSceneNoteEl = document.getElementById("preview-scene-note");
 const previewFearWidgetEl = document.getElementById("preview-fear-widget");
 const previewFearNumberEl = document.getElementById("preview-fear-number");
 const previewFearPipsEl = document.getElementById("preview-fear-pips");
+const previewInitWidgetEl = document.getElementById("preview-initiative-widget");
+const previewInitRoundEl = document.getElementById("preview-init-round");
+const previewInitListEl = document.getElementById("preview-init-list");
 
 // --- Sfondi, Mappa, Righello, Maschere ---
 const bgSectionPillsEl = document.getElementById("bg-section-pills");
@@ -47,12 +72,15 @@ const maskPolyUndoBtnEl = document.getElementById("mask-poly-undo-btn");
 const lockPropsToggleEl = document.getElementById("lock-props-toggle");
 const showTokenNamesToggleEl = document.getElementById("show-token-names-toggle");
 const rulerPublicToggleEl = document.getElementById("ruler-public-toggle");
+const gridToggleWrapEl = document.getElementById("grid-toggle-wrap");
+const showGridToggleEl = document.getElementById("show-grid-toggle");
 const mapScaleWidthInputEl = document.getElementById("map-scale-width");
 const mapScaleUnitSelectEl = document.getElementById("map-scale-unit");
 
 const gmMapStageEl = document.getElementById("gm-map-stage");
 const gmMapFrameEl = document.getElementById("gm-map-frame");
 const gmMapImageEl = document.getElementById("gm-map-image");
+const gmGridLayerEl = document.getElementById("gm-grid-layer");
 const gmPropLayerEl = document.getElementById("gm-prop-layer");
 const gmTokenLayerEl = document.getElementById("gm-token-layer");
 const gmMaskLayerEl = document.getElementById("gm-mask-layer");
@@ -81,11 +109,17 @@ const tokenSectionFilterEditEl = document.getElementById("token-section-filter-e
 const editTokenIconPickerEl = document.getElementById("edit-token-icon-picker");
 const editTokenSizeRangeEl = document.getElementById("edit-token-size-range");
 const editTokenSizeValueEl = document.getElementById("edit-token-size-value");
+const editSizePresetsEl = document.getElementById("edit-size-presets");
+const editTokenDndSectionEl = document.getElementById("edit-token-dnd-section");
+const editTokenHpDisplayEl = document.getElementById("edit-token-hp-display");
+const editTokenHpCurEl = document.getElementById("edit-token-hp-cur");
+const editTokenHpMaxEl = document.getElementById("edit-token-hp-max");
+const editTokenHpTempEl = document.getElementById("edit-token-hp-temp");
+const editTokenAcEl = document.getElementById("edit-token-ac");
 const editActiveStatusesEl = document.getElementById("edit-active-statuses");
+const editPresetStatusesEl = document.getElementById("edit-preset-statuses");
 const editCustomStatusFormEl = document.getElementById("edit-custom-status-form");
 const editCustomStatusInputEl = document.getElementById("edit-custom-status-input");
-const sizePresetButtons = document.querySelectorAll(".size-preset-btn");
-const statusPresetButtons = document.querySelectorAll(".status-preset-btn");
 
 // --- Creazione Token ed Elenco Token ---
 const tokenCreateFormEl = document.getElementById("token-create-form");
@@ -93,6 +127,9 @@ const tokenNameInputEl = document.getElementById("token-name-input");
 const tokenKindSelectEl = document.getElementById("token-kind-select");
 const tokenColorInputEl = document.getElementById("token-color-input");
 const tokenSizeSelectEl = document.getElementById("token-size-select");
+const createTokenDndRowEl = document.getElementById("create-token-dnd-row");
+const tokenHpMaxInputEl = document.getElementById("token-hp-max-input");
+const tokenAcInputEl = document.getElementById("token-ac-input");
 const createTokenImagePickerEl = document.getElementById("create-token-image-picker");
 const createTokenImagesCountEl = document.getElementById("create-token-images-count");
 const tokenSectionFilterCreateEl = document.getElementById("token-section-filter-create");
@@ -141,9 +178,10 @@ const maskListEl = document.getElementById("mask-list");
 const maskNextNameInputEl = document.getElementById("mask-next-name-input");
 const maskStyleSelectEl = document.getElementById("mask-style-select");
 
-// --- Campagne e Scenari ---
+// --- Campagne, Scenari e Launcher iniziale ---
 const campaignCreateFormEl = document.getElementById("campaign-create-form");
 const campaignNameInputEl = document.getElementById("campaign-name-input");
+const campaignSystemSelectEl = document.getElementById("campaign-system-select");
 const campaignCopyCurrentEl = document.getElementById("campaign-copy-current");
 const campaignListEl = document.getElementById("campaign-list");
 const assetSectionCreateFormEl = document.getElementById("asset-section-create-form");
@@ -153,6 +191,13 @@ const scenarioSaveFormEl = document.getElementById("scenario-save-form");
 const scenarioNameInputEl = document.getElementById("scenario-name-input");
 const scenarioKeepPcsToggleEl = document.getElementById("scenario-keep-pcs-toggle");
 const scenarioListEl = document.getElementById("scenario-list");
+
+const launcherOverlayEl = document.getElementById("campaign-launcher-overlay");
+const launcherCloseBtnEl = document.getElementById("launcher-close-btn");
+const launcherCampaignListEl = document.getElementById("launcher-campaign-list");
+const launcherCreateFormEl = document.getElementById("launcher-create-form");
+const launcherCampaignNameEl = document.getElementById("launcher-campaign-name");
+const launcherSystemCardsEl = document.getElementById("launcher-system-cards");
 
 const modeButtons = document.querySelectorAll(".mode-btn");
 const sizeButtons = document.querySelectorAll(".size-btn");
@@ -189,6 +234,52 @@ let currentAssets = {
 };
 let currentCampaigns = { active_campaign_id: null, campaigns: [] };
 let lastAssetsSignature = "";
+let systemsCatalog = [
+  {
+    id: "daggerheart",
+    name: "Daggerheart",
+    short_name: "Daggerheart",
+    description: "Punti Paura (Fear), distanze a fasce narrative e gestione rapida di scene e combattimenti.",
+    idle_mode_label: "Solo Paura",
+    idle_empty_note: "Schermo oscurato (Paura nascosta)",
+    ruler_mode: "daggerheart_bands",
+    size_presets: [
+      { label: "Piccolo", diameter_ft: 3.5 },
+      { label: "Medio", diameter_ft: 5.0 },
+      { label: "Grande", diameter_ft: 10.0 },
+      { label: "Enorme", diameter_ft: 15.0 },
+      { label: "Colossale", diameter_ft: 20.0 },
+    ],
+    status_presets: ["Vulnerabile", "Trattenuto", "Nascosto", "Stordito", "Avvelenato", "A terra", "In fiamme", "Benedetto"],
+    features: { fear_tracker: true, initiative_tracker: false, token_hp_ac: false, grid_overlay: false },
+  },
+  {
+    id: "dnd5e",
+    name: "Dungeons & Dragons 5e",
+    short_name: "D&D 5e",
+    description: "Tracker Iniziativa e Round, condizioni ufficiali 5e, PF/CA privati per il DM, righello a quadretti e griglia 5 ft.",
+    idle_mode_label: "Schermo Attesa",
+    idle_empty_note: "Schermo in attesa",
+    ruler_mode: "dnd5e_grid",
+    size_presets: [
+      { label: "Minuscola (2.5 ft)", short_label: "Minuscola", diameter_ft: 2.5 },
+      { label: "Piccola (5 ft)", short_label: "Piccola", diameter_ft: 4.5 },
+      { label: "Media (5 ft)", short_label: "Media", diameter_ft: 5.0 },
+      { label: "Grande (10 ft)", short_label: "Grande", diameter_ft: 10.0 },
+      { label: "Enorme (15 ft)", short_label: "Enorme", diameter_ft: 15.0 },
+      { label: "Mastodontica (20 ft)", short_label: "Mastodontica", diameter_ft: 20.0 },
+    ],
+    status_presets: [
+      "Concentrazione", "Prono", "Afferrato", "Trattenuto", "Avvelenato", "Stordito",
+      "Accecato", "Assordato", "Spaventato", "Affascinato", "Incapacitato", "Invisibile",
+      "Paralizzato", "Pietrificato", "Privo di sensi",
+    ],
+    features: { fear_tracker: false, initiative_tracker: true, token_hp_ac: true, grid_overlay: true },
+  },
+];
+let appliedSystemId = null;
+let launcherSelectedSystem = "daggerheart";
+let launcherInitialized = false;
 
 // Filtri sottocartella asset per categoria ("__all__" | "__root__" | "<sezione>")
 const sectionFilters = {
@@ -387,6 +478,15 @@ function formatRulerDistance(ruler, scaleWidth, scaleUnit, mapRatio) {
     formatted = `${sqVal} quad. (${Math.round(feet)} ft)`;
   }
 
+  // In D&D 5e mostra i quadretti da 5 ft al posto delle fasce Daggerheart
+  const sysCfg = getActiveSystemConfig();
+  if (sysCfg.ruler_mode === "dnd5e_grid") {
+    if (scaleUnit === "sq") return formatted;
+    const squares = feet / FEET_PER_SQUARE;
+    const sqText = squares < 10 ? squares.toFixed(1).replace(/\.0$/, "") : String(Math.round(squares));
+    return `${formatted} · ${sqText} quad.`;
+  }
+
   let band = "Fuori portata";
   if (feet <= 5) band = "Mischia (Melee)";
   else if (feet <= 15) band = "Molto Vicino";
@@ -395,6 +495,204 @@ function formatRulerDistance(ruler, scaleWidth, scaleUnit, mapRatio) {
   else if (feet <= 120) band = "Molto Lontano";
 
   return `${formatted} · ${band}`;
+}
+
+/* --------------------------------------------------------------------------
+   Registro Multi-Sistema (Daggerheart / D&D 5e) e Launcher Campagne
+   -------------------------------------------------------------------------- */
+
+function getSystemConfigById(systemId) {
+  return systemsCatalog.find((s) => s.id === systemId) || systemsCatalog[0];
+}
+
+function getActiveSystemConfig() {
+  const sysId = (currentState && currentState.game_system) || "daggerheart";
+  return getSystemConfigById(sysId);
+}
+
+async function loadSystemsCatalog() {
+  try {
+    const response = await fetch("/api/systems", { cache: "no-store" });
+    if (!response.ok) return;
+    const data = await response.json();
+    if (Array.isArray(data.systems) && data.systems.length > 0) {
+      systemsCatalog = data.systems;
+      appliedSystemId = null;
+      applySystemUi((currentState && currentState.game_system) || "daggerheart");
+      renderLauncherSystemCards();
+    }
+  } catch (err) {
+    console.error("Impossibile caricare il catalogo sistemi:", err);
+  }
+}
+
+function applySystemUi(systemId) {
+  const cfg = getSystemConfigById(systemId);
+  const feats = cfg.features || {};
+
+  gmSystemPillEl.textContent = cfg.short_name;
+  gmSystemPillEl.classList.toggle("is-dnd5e", cfg.id === "dnd5e");
+  document.title = `${cfg.short_name} — Console Master`;
+  activeSystemSelectEl.value = cfg.id;
+  modeIdleBtnEl.textContent = cfg.idle_mode_label || "Solo Paura";
+
+  fearPanelEl.classList.toggle("is-hidden", !feats.fear_tracker);
+  initiativePanelEl.classList.toggle("is-hidden", !feats.initiative_tracker);
+  gridToggleWrapEl.classList.toggle("is-hidden", !feats.grid_overlay);
+  editTokenDndSectionEl.classList.toggle("is-hidden", !feats.token_hp_ac);
+  createTokenDndRowEl.classList.toggle("is-hidden", !feats.token_hp_ac);
+
+  if (appliedSystemId === cfg.id) return;
+  appliedSystemId = cfg.id;
+
+  // Popola i preset taglia (form creazione e barra rapida editor)
+  const prevCreateSize = tokenSizeSelectEl.value || "5";
+  tokenSizeSelectEl.innerHTML = "";
+  editSizePresetsEl.innerHTML = "";
+  (cfg.size_presets || []).forEach((preset) => {
+    const opt = document.createElement("option");
+    opt.value = String(preset.diameter_ft);
+    opt.textContent = preset.label.includes("ft")
+      ? preset.label
+      : `${preset.label} (${preset.diameter_ft} ft)`;
+    tokenSizeSelectEl.appendChild(opt);
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-sm size-preset-btn";
+    btn.dataset.diameterFt = String(preset.diameter_ft);
+    btn.textContent = preset.short_label || preset.label;
+    btn.addEventListener("click", () => {
+      const token = getSelectedToken();
+      if (token) {
+        sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", {
+          diameter_ft: preset.diameter_ft,
+        });
+      }
+    });
+    editSizePresetsEl.appendChild(btn);
+  });
+  tokenSizeSelectEl.value = Array.from(tokenSizeSelectEl.options).some((o) => o.value === prevCreateSize)
+    ? prevCreateSize
+    : "5";
+
+  // Popola i preset status / condizioni ufficiali del sistema scelto
+  editPresetStatusesEl.innerHTML = "";
+  (cfg.status_presets || []).forEach((statusLabel) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-sm status-preset-btn";
+    btn.dataset.status = statusLabel;
+    btn.textContent = statusLabel;
+    btn.addEventListener("click", () => {
+      const token = getSelectedToken();
+      if (!token) return;
+      const current = token.statuses || [];
+      const exists = current.some((s) => s.toLowerCase() === statusLabel.toLowerCase());
+      const nextStatuses = exists
+        ? current.filter((s) => s.toLowerCase() !== statusLabel.toLowerCase())
+        : [...current, statusLabel];
+      sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { statuses: nextStatuses });
+    });
+    editPresetStatusesEl.appendChild(btn);
+  });
+}
+
+function renderLauncherSystemCards() {
+  launcherSystemCardsEl.innerHTML = "";
+  systemsCatalog.forEach((sys) => {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "system-choice-card";
+    card.classList.toggle("is-selected", launcherSelectedSystem === sys.id);
+    card.innerHTML = `
+      <span class="system-choice-title">${sys.name}</span>
+      <span class="system-choice-desc">${sys.description}</span>
+    `;
+    card.addEventListener("click", () => {
+      launcherSelectedSystem = sys.id;
+      renderLauncherSystemCards();
+    });
+    launcherSystemCardsEl.appendChild(card);
+  });
+}
+
+function renderLauncherCampaignList() {
+  const list = currentCampaigns.campaigns || [];
+  const activeId = (currentState && currentState.active_campaign_id) || currentCampaigns.active_campaign_id;
+  launcherCampaignListEl.innerHTML = "";
+
+  if (list.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "empty-hint";
+    empty.textContent = "Nessuna campagna ancora salvata: creane una qui a destra.";
+    launcherCampaignListEl.appendChild(empty);
+    return;
+  }
+
+  list.forEach((camp) => {
+    const sysCfg = getSystemConfigById(camp.game_system || "daggerheart");
+    const isActive = camp.id === activeId;
+    const row = document.createElement("div");
+    row.className = "token-row";
+    row.classList.toggle("is-selected", isActive);
+
+    const info = document.createElement("div");
+    info.className = "token-row-text";
+    info.innerHTML = `
+      <div class="token-row-top">
+        <span class="token-row-name">${camp.name}</span>
+        <span class="system-pill ${sysCfg.id === "dnd5e" ? "is-dnd5e" : ""}">${sysCfg.short_name}</span>
+      </div>
+      <span class="item-meta-line">Token: ${camp.token_count} &middot; Scenari: ${(camp.scenarios || []).length}</span>
+    `;
+
+    const actions = document.createElement("div");
+    actions.className = "token-row-actions";
+    const openBtn = document.createElement("button");
+    openBtn.type = "button";
+    openBtn.className = isActive ? "btn btn-sm btn-primary" : "btn btn-sm btn-secondary";
+    openBtn.textContent = isActive ? "Riprendi" : "Apri";
+    openBtn.addEventListener("click", async () => {
+      if (!isActive) {
+        await selectCampaignById(camp.id);
+      }
+      closeCampaignLauncher();
+    });
+
+    actions.appendChild(openBtn);
+    row.append(info, actions);
+    launcherCampaignListEl.appendChild(row);
+  });
+}
+
+function openCampaignLauncher() {
+  renderLauncherSystemCards();
+  renderLauncherCampaignList();
+  launcherOverlayEl.classList.remove("is-hidden");
+}
+
+function closeCampaignLauncher() {
+  launcherOverlayEl.classList.add("is-hidden");
+  try {
+    window.sessionStorage.setItem("ttrpg_launcher_dismissed", "1");
+  } catch (err) {
+    // sessionStorage può essere disabilitato in contesti restrittivi
+  }
+}
+
+function maybeShowStartupLauncher() {
+  if (launcherInitialized) return;
+  launcherInitialized = true;
+  let alreadyDismissed = false;
+  try {
+    alreadyDismissed = window.sessionStorage.getItem("ttrpg_launcher_dismissed") === "1";
+  } catch (err) {
+    alreadyDismissed = false;
+  }
+  if (!alreadyDismissed) {
+    openCampaignLauncher();
+  }
 }
 
 /* --------------------------------------------------------------------------
@@ -951,9 +1249,10 @@ function renderCampaignsUi() {
   // Selettore rapido nella barra sinistra
   quickCampaignSelectEl.innerHTML = "";
   list.forEach((camp) => {
+    const sysCfg = getSystemConfigById(camp.game_system || "daggerheart");
     const opt = document.createElement("option");
     opt.value = camp.id;
-    opt.textContent = camp.name;
+    opt.textContent = `${camp.name} (${sysCfg.short_name})`;
     quickCampaignSelectEl.appendChild(opt);
   });
   if (activeCamp) {
@@ -966,10 +1265,13 @@ function renderCampaignsUi() {
     scenariosCampaignNameEl.textContent = "—";
   }
   updateUploadTargetBadges();
+  renderLauncherCampaignList();
+  maybeShowStartupLauncher();
 
   // Elenco Campagne nella scheda Campagne e Scenari
   campaignListEl.innerHTML = "";
   list.forEach((camp) => {
+    const sysCfg = getSystemConfigById(camp.game_system || "daggerheart");
     const row = document.createElement("div");
     row.className = "token-row";
     row.classList.toggle("is-selected", activeCamp && camp.id === activeCamp.id);
@@ -977,9 +1279,16 @@ function renderCampaignsUi() {
 
     const info = document.createElement("div");
     info.className = "token-row-text";
+    const sysMeta =
+      sysCfg.id === "dnd5e"
+        ? `Iniziativa: ${camp.initiative_count || 0}`
+        : `Paura: ${camp.fear_count}`;
     info.innerHTML = `
-      <span class="token-row-name">${camp.name}</span>
-      <span class="item-meta-line">Paura: ${camp.fear_count} &middot; Token: ${camp.token_count} &middot; Scenari: ${camp.scenarios.length}</span>
+      <div class="token-row-top">
+        <span class="token-row-name">${camp.name}</span>
+        <span class="system-pill ${sysCfg.id === "dnd5e" ? "is-dnd5e" : ""}">${sysCfg.short_name}</span>
+      </div>
+      <span class="item-meta-line">${sysMeta} &middot; Token: ${camp.token_count} &middot; Scenari: ${camp.scenarios.length}</span>
     `;
 
     const actions = document.createElement("div");
@@ -1497,6 +1806,14 @@ function buildTokenElement(token, interactive) {
   const el = document.createElement("div");
   el.className = `map-token kind-${token.kind}`;
   if (token.show_name === false) el.classList.add("is-name-hidden");
+  if (
+    currentState &&
+    currentState.game_system === "dnd5e" &&
+    currentState.active_turn_token_id &&
+    token.id === currentState.active_turn_token_id
+  ) {
+    el.classList.add("is-active-turn");
+  }
   el.dataset.tokenId = token.id;
   el.style.left = `${token.x * 100}%`;
   el.style.top = `${token.y * 100}%`;
@@ -1685,10 +2002,25 @@ function renderTokenEditor() {
   editTokenSizeRangeEl.value = String(diameterFt);
   editTokenSizeValueEl.textContent = formatTokenDiameter(diameterFt, currentState);
 
-  sizePresetButtons.forEach((btn) => {
+  editSizePresetsEl.querySelectorAll(".size-preset-btn").forEach((btn) => {
     const presetFt = Number.parseFloat(btn.dataset.diameterFt);
     btn.classList.toggle("is-active", Math.abs(presetFt - diameterFt) < 0.25);
   });
+
+  // Aggiorna i campi PF / CA (D&D 5e)
+  if (document.activeElement !== editTokenHpCurEl) {
+    editTokenHpCurEl.value = token.hp_current !== null && token.hp_current !== undefined ? String(token.hp_current) : "";
+  }
+  if (document.activeElement !== editTokenHpMaxEl) {
+    editTokenHpMaxEl.value = token.hp_max !== null && token.hp_max !== undefined ? String(token.hp_max) : "";
+  }
+  if (document.activeElement !== editTokenHpTempEl) {
+    editTokenHpTempEl.value = String(token.hp_temp || 0);
+  }
+  if (document.activeElement !== editTokenAcEl) {
+    editTokenAcEl.value = token.ac !== null && token.ac !== undefined ? String(token.ac) : "";
+  }
+  editTokenHpDisplayEl.value = token.hp_display || "hidden";
 
   const statuses = token.statuses || [];
   editActiveStatusesEl.innerHTML = "";
@@ -1721,7 +2053,7 @@ function renderTokenEditor() {
   }
 
   const lowerSet = new Set(statuses.map((s) => s.toLowerCase()));
-  statusPresetButtons.forEach((btn) => {
+  editPresetStatusesEl.querySelectorAll(".status-preset-btn").forEach((btn) => {
     btn.classList.toggle("is-active", lowerSet.has(btn.dataset.status.toLowerCase()));
   });
 }
@@ -1780,6 +2112,22 @@ function renderTokenList(tokens) {
     kindTag.textContent = token.kind === "pg" ? "PG" : "Nemico";
 
     topRow.append(name, kindTag);
+    if (currentState && currentState.game_system === "dnd5e") {
+      const statsParts = [];
+      if (token.hp_current !== null && token.hp_max !== null) {
+        const tempTxt = token.hp_temp > 0 ? `+${token.hp_temp}` : "";
+        statsParts.push(`${token.hp_current}/${token.hp_max}${tempTxt} PF`);
+      }
+      if (token.ac !== null && token.ac !== undefined) {
+        statsParts.push(`CA ${token.ac}`);
+      }
+      if (statsParts.length > 0) {
+        const statPill = document.createElement("span");
+        statPill.className = "item-meta-line";
+        statPill.textContent = statsParts.join(" · ");
+        topRow.appendChild(statPill);
+      }
+    }
     textCol.appendChild(topRow);
 
     if (token.statuses && token.statuses.length > 0) {
@@ -1931,6 +2279,87 @@ function renderMaskList(masks) {
    Rendering Mappa GM, Anteprima Live Giocatori e Stato Generale
    -------------------------------------------------------------------------- */
 
+function renderGridOnFrame(gridEl, frameEl, state) {
+  const show = Boolean(state && state.show_grid && frameEl.clientWidth > 0);
+  gridEl.classList.toggle("is-hidden", !show);
+  if (!show) return;
+  const squaresAcross = Math.max(2, getMapWidthFt(state) / FEET_PER_SQUARE);
+  const cellPx = Math.max(6, frameEl.clientWidth / squaresAcross);
+  gridEl.style.backgroundSize = `${cellPx.toFixed(2)}px ${cellPx.toFixed(2)}px`;
+}
+
+function renderInitiativePanel(state) {
+  const init = state.initiative || { round: 1, active_entry_id: null, visible: true, size: "md", entries: [] };
+  gmInitRoundEl.textContent = String(init.round || 1);
+  initVisibleToggleEl.checked = init.visible !== false;
+  initSizeButtons.forEach((btn) => {
+    btn.classList.toggle("is-active", btn.dataset.size === (init.size || "md"));
+  });
+
+  gmInitListEl.innerHTML = "";
+  const entries = init.entries || [];
+  if (entries.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "empty-hint";
+    empty.textContent = "Nessun partecipante. Clicca '+ Importa token' o aggiungi manualmente qui sopra.";
+    gmInitListEl.appendChild(empty);
+    return;
+  }
+
+  entries.forEach((entry) => {
+    const row = document.createElement("div");
+    row.className = `gm-init-row kind-${entry.kind}`;
+    row.classList.toggle("is-active", entry.id === init.active_entry_id);
+
+    const scoreInput = document.createElement("input");
+    scoreInput.type = "number";
+    scoreInput.min = "-20";
+    scoreInput.max = "99";
+    scoreInput.className = "input gm-init-score-input";
+    scoreInput.value = String(entry.initiative);
+    scoreInput.title = "Valore iniziativa";
+    scoreInput.addEventListener("change", () => {
+      const val = Number.parseInt(scoreInput.value, 10);
+      if (!Number.isNaN(val)) {
+        sendApi(`/api/initiative/entries/${encodeURIComponent(entry.id)}`, "PATCH", {
+          initiative: Math.max(-20, Math.min(99, val)),
+        });
+      }
+    });
+
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "gm-init-name";
+    nameSpan.textContent = entry.name;
+    nameSpan.title = "Clicca per impostare come turno attivo";
+    nameSpan.addEventListener("click", () => {
+      sendApi("/api/initiative", "PATCH", { active_entry_id: entry.id });
+    });
+
+    const visBtn = document.createElement("button");
+    visBtn.type = "button";
+    visBtn.className = entry.visible ? "btn btn-sm btn-secondary" : "btn btn-sm btn-vis-hidden";
+    visBtn.textContent = entry.visible ? "Vis." : "Nasc.";
+    visBtn.title = "Mostra o nascondi questa voce ai giocatori";
+    visBtn.addEventListener("click", () => {
+      sendApi(`/api/initiative/entries/${encodeURIComponent(entry.id)}`, "PATCH", {
+        visible: !entry.visible,
+      });
+    });
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "btn btn-sm btn-danger-ghost";
+    delBtn.textContent = "×";
+    delBtn.title = "Rimuovi dall'iniziativa";
+    delBtn.addEventListener("click", () => {
+      sendApi(`/api/initiative/entries/${encodeURIComponent(entry.id)}`, "DELETE");
+    });
+
+    row.append(scoreInput, nameSpan, visBtn, delBtn);
+    gmInitListEl.appendChild(row);
+  });
+}
+
 function renderGmCombatBoard(state) {
   if (state.combat_map) {
     const src = window.buildAssetUrl("maps", state.combat_map);
@@ -1949,6 +2378,7 @@ function renderGmCombatBoard(state) {
   }
 
   fitFrameToContainer(gmMapStageEl, gmMapFrameEl, gmMapRatio);
+  renderGridOnFrame(gmGridLayerEl, gmMapFrameEl, state);
 
   if (!draggingProp) {
     gmPropLayerEl.innerHTML = "";
@@ -1991,12 +2421,36 @@ function renderPreviewPips(count, showPips) {
 }
 
 function renderPlayerPreview(state) {
+  const sysCfg = getActiveSystemConfig();
+  const isDnd = sysCfg.id === "dnd5e";
   const fear = state.fear;
+  const init = state.initiative || { round: 1, active_entry_id: null, visible: false, entries: [] };
+  const hiddenTokenIds = new Set((state.tokens || []).filter((t) => !t.visible).map((t) => t.id));
+  const visibleInitEntries = (init.entries || []).filter(
+    (e) => e.visible && (!e.token_id || !hiddenTokenIds.has(e.token_id)),
+  );
+
   previewStageEl.dataset.mode = state.mode;
-  previewModeBadgeEl.textContent = MODE_LABELS[state.mode] || state.mode;
+  previewModeBadgeEl.textContent =
+    state.mode === "fear" ? sysCfg.idle_mode_label : MODE_LABELS[state.mode] || state.mode;
+
   previewFearNumberEl.textContent = String(fear.count);
-  previewFearWidgetEl.classList.toggle("is-hidden", !fear.visible);
+  previewFearWidgetEl.classList.toggle("is-hidden", isDnd || !fear.visible);
   renderPreviewPips(fear.count, fear.show_pips);
+
+  const showPreviewInit = isDnd && init.visible && (visibleInitEntries.length > 0 || state.mode === "fear");
+  previewInitWidgetEl.classList.toggle("is-hidden", !showPreviewInit);
+  if (showPreviewInit) {
+    previewInitRoundEl.textContent = `R${init.round || 1}`;
+    previewInitListEl.innerHTML = "";
+    visibleInitEntries.slice(0, 6).forEach((entry) => {
+      const item = document.createElement("div");
+      item.className = `initiative-entry kind-${entry.kind}`;
+      if (entry.id === init.active_entry_id) item.classList.add("is-active");
+      item.innerHTML = `<span class="initiative-score">${entry.initiative}</span><span class="initiative-name">${entry.name}</span>`;
+      previewInitListEl.appendChild(item);
+    });
+  }
 
   previewBgImageEl.classList.add("is-hidden");
   previewMapFrameEl.classList.add("is-hidden");
@@ -2004,7 +2458,11 @@ function renderPlayerPreview(state) {
   previewSceneNoteEl.textContent = "";
 
   if (state.mode === "fear") {
-    previewSceneNoteEl.textContent = fear.visible ? "" : "Schermo oscurato (Paura nascosta)";
+    if (isDnd) {
+      previewSceneNoteEl.textContent = showPreviewInit ? "" : sysCfg.idle_empty_note;
+    } else {
+      previewSceneNoteEl.textContent = fear.visible ? "" : sysCfg.idle_empty_note;
+    }
     return;
   }
 
@@ -2037,6 +2495,7 @@ function renderPlayerPreview(state) {
   }
 
   fitFrameToContainer(previewStageEl, previewMapFrameEl, gmMapRatio);
+  renderGridOnFrame(previewGridLayerEl, previewMapFrameEl, state);
 
   previewPropLayerEl.innerHTML = "";
   (state.props || [])
@@ -2068,6 +2527,7 @@ function renderPlayerPreview(state) {
 function renderState(state, meta) {
   const prevCampaignId = currentState ? currentState.active_campaign_id : null;
   currentState = state;
+  applySystemUi(state.game_system || "daggerheart");
 
   if (selectedTokenId && !(state.tokens || []).some((t) => t.id === selectedTokenId)) {
     selectedTokenId = null;
@@ -2101,6 +2561,7 @@ function renderState(state, meta) {
     mapScaleWidthInputEl.value = String(state.map_scale_width || 120);
   }
   mapScaleUnitSelectEl.value = state.map_scale_unit || "ft";
+  showGridToggleEl.checked = Boolean(state.show_grid);
 
   // Aggiorna la checkbox globale (spuntata se tutti accesi, indeterminata se misti)
   const tokensList = state.tokens || [];
@@ -2113,6 +2574,7 @@ function renderState(state, meta) {
     showTokenNamesToggleEl.checked = visibleNames === tokensList.length;
   }
 
+  renderInitiativePanel(state);
   renderBackgroundsGrid();
   renderMapSelect();
   renderGmCombatBoard(state);
@@ -2170,6 +2632,85 @@ quickCampaignSelectEl.addEventListener("change", () => {
   if (quickCampaignSelectEl.value) {
     selectCampaignById(quickCampaignSelectEl.value);
   }
+});
+
+activeSystemSelectEl.addEventListener("change", async () => {
+  const res = await sendApi("/api/system", "PUT", { game_system: activeSystemSelectEl.value });
+  if (res.ok) {
+    const data = await res.json();
+    if (data.campaigns) {
+      currentCampaigns = data.campaigns;
+      renderCampaignsUi();
+    }
+  }
+});
+
+openLauncherBtnEl.addEventListener("click", () => {
+  refreshCampaigns().then(() => openCampaignLauncher());
+});
+launcherCloseBtnEl.addEventListener("click", () => closeCampaignLauncher());
+launcherCreateFormEl.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = launcherCampaignNameEl.value.trim();
+  if (!name) return;
+  const res = await sendApi("/api/campaigns", "POST", {
+    name,
+    game_system: launcherSelectedSystem,
+    copy_current: false,
+  });
+  if (res.ok) {
+    const data = await res.json();
+    launcherCampaignNameEl.value = "";
+    if (data.campaigns) {
+      currentCampaigns = data.campaigns;
+      renderCampaignsUi();
+    }
+    if (data.assets) {
+      currentAssets = data.assets;
+      lastAssetsSignature = JSON.stringify(data.assets);
+      renderAllAssetPickers();
+    }
+    closeCampaignLauncher();
+  }
+});
+
+// Eventi Tracker Iniziativa (D&D 5e)
+initNextBtnEl.addEventListener("click", () => sendApi("/api/initiative/next", "POST"));
+initPrevBtnEl.addEventListener("click", () => sendApi("/api/initiative/prev", "POST"));
+initImportBtnEl.addEventListener("click", () =>
+  sendApi("/api/initiative/import-tokens", "POST", { roll_enemies: true }),
+);
+initSortBtnEl.addEventListener("click", () => sendApi("/api/initiative/sort", "POST"));
+initClearBtnEl.addEventListener("click", () => {
+  if (window.confirm("Azzerare il tracker iniziativa e riportare al Round 1?")) {
+    sendApi("/api/initiative/entries", "DELETE");
+  }
+});
+initAddFormEl.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const name = initNameInputEl.value.trim();
+  const initiative = Number.parseInt(initScoreInputEl.value, 10);
+  if (!name) return;
+  sendApi("/api/initiative/entries", "POST", {
+    name,
+    kind: initKindSelectEl.value,
+    initiative: Number.isNaN(initiative) ? 10 : Math.max(-20, Math.min(99, initiative)),
+    visible: true,
+  });
+  initNameInputEl.value = "";
+  initNameInputEl.focus();
+});
+initVisibleToggleEl.addEventListener("change", () => {
+  sendApi("/api/initiative", "PATCH", { visible: initVisibleToggleEl.checked });
+});
+initSizeButtons.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    sendApi("/api/initiative", "PATCH", { size: btn.dataset.size });
+  });
+});
+
+showGridToggleEl.addEventListener("change", () => {
+  sendApi("/api/map/options", "PATCH", { show_grid: showGridToggleEl.checked });
 });
 
 document.getElementById("open-display-btn").addEventListener("click", () => {
@@ -2740,28 +3281,69 @@ editTokenSizeRangeEl.addEventListener("change", () => {
     sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { diameter_ft: diameterFt });
   }
 });
-sizePresetButtons.forEach((btn) => {
+
+// Eventi PF / CA (D&D 5e) nell'editor token
+editTokenHpCurEl.addEventListener("change", () => {
+  const token = getSelectedToken();
+  if (!token) return;
+  if (editTokenHpCurEl.value === "") {
+    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { clear_hp: true });
+    return;
+  }
+  const val = Number.parseInt(editTokenHpCurEl.value, 10);
+  if (!Number.isNaN(val)) {
+    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { hp_current: Math.max(0, val) });
+  }
+});
+editTokenHpMaxEl.addEventListener("change", () => {
+  const token = getSelectedToken();
+  if (!token) return;
+  if (editTokenHpMaxEl.value === "") {
+    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { clear_hp: true });
+    return;
+  }
+  const val = Number.parseInt(editTokenHpMaxEl.value, 10);
+  if (!Number.isNaN(val) && val >= 1) {
+    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { hp_max: val });
+  }
+});
+editTokenHpTempEl.addEventListener("change", () => {
+  const token = getSelectedToken();
+  const val = Number.parseInt(editTokenHpTempEl.value, 10);
+  if (token && !Number.isNaN(val)) {
+    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { hp_temp: Math.max(0, val) });
+  }
+});
+editTokenAcEl.addEventListener("change", () => {
+  const token = getSelectedToken();
+  if (!token) return;
+  if (editTokenAcEl.value === "") {
+    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { clear_ac: true });
+    return;
+  }
+  const val = Number.parseInt(editTokenAcEl.value, 10);
+  if (!Number.isNaN(val) && val >= 1) {
+    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { ac: val });
+  }
+});
+editTokenHpDisplayEl.addEventListener("change", () => {
+  const token = getSelectedToken();
+  if (token) {
+    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", {
+      hp_display: editTokenHpDisplayEl.value,
+    });
+  }
+});
+document.querySelectorAll(".hp-delta-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     const token = getSelectedToken();
-    const diameterFt = Number.parseFloat(btn.dataset.diameterFt);
-    if (token && !Number.isNaN(diameterFt)) {
-      sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { diameter_ft: diameterFt });
+    const delta = Number.parseInt(btn.dataset.delta, 10);
+    if (token && !Number.isNaN(delta)) {
+      sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { hp_delta: delta });
     }
   });
 });
-statusPresetButtons.forEach((btn) => {
-  btn.addEventListener("click", () => {
-    const token = getSelectedToken();
-    if (!token) return;
-    const label = btn.dataset.status;
-    const current = token.statuses || [];
-    const exists = current.some((s) => s.toLowerCase() === label.toLowerCase());
-    const nextStatuses = exists
-      ? current.filter((s) => s.toLowerCase() !== label.toLowerCase())
-      : [...current, label];
-    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { statuses: nextStatuses });
-  });
-});
+
 editCustomStatusFormEl.addEventListener("submit", (event) => {
   event.preventDefault();
   const token = getSelectedToken();
@@ -2789,7 +3371,9 @@ tokenCreateFormEl.addEventListener("submit", async (event) => {
 
   const offsetX = (Math.random() - 0.5) * 0.14;
   const offsetY = (Math.random() - 0.5) * 0.14;
-  const response = await sendApi("/api/tokens", "POST", {
+  const hpMaxParsed = Number.parseInt(tokenHpMaxInputEl.value, 10);
+  const acParsed = Number.parseInt(tokenAcInputEl.value, 10);
+  const payload = {
     name,
     kind: tokenKindSelectEl.value,
     color: tokenColorInputEl.value,
@@ -2799,11 +3383,21 @@ tokenCreateFormEl.addEventListener("submit", async (event) => {
     x: Number(clamp01(0.5 + offsetX).toFixed(4)),
     y: Number(clamp01(0.5 + offsetY).toFixed(4)),
     visible: !tokenHiddenCheckboxEl.checked,
-  });
+  };
+  if (!Number.isNaN(hpMaxParsed) && hpMaxParsed >= 1) {
+    payload.hp_max = hpMaxParsed;
+    payload.hp_current = hpMaxParsed;
+  }
+  if (!Number.isNaN(acParsed) && acParsed >= 1) {
+    payload.ac = acParsed;
+  }
+  const response = await sendApi("/api/tokens", "POST", payload);
   if (response.ok) {
     const data = await response.json();
     selectedTokenId = data.token ? data.token.id : null;
     tokenNameInputEl.value = "";
+    tokenHpMaxInputEl.value = "";
+    tokenAcInputEl.value = "";
     tokenNameInputEl.focus();
   }
 });
@@ -2959,6 +3553,7 @@ campaignCreateFormEl.addEventListener("submit", async (event) => {
   if (!name) return;
   const res = await sendApi("/api/campaigns", "POST", {
     name,
+    game_system: campaignSystemSelectEl.value || "daggerheart",
     copy_current: campaignCopyCurrentEl.checked,
   });
   if (res.ok) {
@@ -3031,9 +3626,11 @@ window.addEventListener("resize", () => {
   fitFrameToContainer(gmMapStageEl, gmMapFrameEl, gmMapRatio);
   if (maskPolyPoints.length > 0) renderMaskPolyDraft();
   if (currentState) {
+    renderGridOnFrame(gmGridLayerEl, gmMapFrameEl, currentState);
     renderGmRuler(currentState.ruler || null);
     if (currentState.mode === "combat") {
       fitFrameToContainer(previewStageEl, previewMapFrameEl, gmMapRatio);
+      renderGridOnFrame(previewGridLayerEl, previewMapFrameEl, currentState);
     }
   }
 });
@@ -3144,6 +3741,7 @@ function connectWebSocket() {
 }
 
 connectWebSocket();
+loadSystemsCatalog();
 initUploadDropzones();
 renderCreateIconPicker();
 refreshAssets(true);

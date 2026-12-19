@@ -11,6 +11,7 @@ const bgImageEl = document.getElementById("display-bg-image");
 const combatLayerEl = document.getElementById("display-combat-layer");
 const mapFrameEl = document.getElementById("display-map-frame");
 const mapImageEl = document.getElementById("display-map-image");
+const gridLayerEl = document.getElementById("display-grid-layer");
 const propLayerEl = document.getElementById("display-prop-layer");
 const tokenLayerEl = document.getElementById("display-token-layer");
 const maskLayerEl = document.getElementById("display-mask-layer");
@@ -22,6 +23,10 @@ const rulerLabelEl = document.getElementById("display-ruler-label");
 const fearWidgetEl = document.getElementById("display-fear-widget");
 const fearNumberEl = document.getElementById("display-fear-number");
 const fearPipsEl = document.getElementById("display-fear-pips");
+
+const initWidgetEl = document.getElementById("display-initiative-widget");
+const initRoundEl = document.getElementById("display-initiative-round");
+const initListEl = document.getElementById("display-initiative-list");
 const shutdownOverlayEl = document.getElementById("shutdown-overlay");
 
 const MAX_VISIBLE_PIPS = 12;
@@ -43,6 +48,7 @@ let frameWidth = 0;
 let frameHeight = 0;
 let lastState = null;
 let lastFearSignature = "";
+let lastInitSignature = "";
 let lastRulerSignature = "";
 let lastMasksSignature = "";
 let lastCombatLayoutKey = "";
@@ -150,6 +156,16 @@ function formatRulerDistance(ruler, scaleWidth, scaleUnit, mapRatio) {
     formatted = `${sqVal} quad. (${Math.round(feet)} ft)`;
   }
 
+  // In D&D 5e mostra i quadretti da 5 ft al posto delle fasce narrative di Daggerheart
+  if (lastState && lastState.game_system === "dnd5e") {
+    if (scaleUnit === "sq") {
+      return formatted;
+    }
+    const squares = feet / FEET_PER_SQUARE;
+    const sqText = squares < 10 ? squares.toFixed(1).replace(/\.0$/, "") : String(Math.round(squares));
+    return `${formatted} · ${sqText} quad.`;
+  }
+
   let band = "Fuori portata";
   if (feet <= 5) {
     band = "Mischia (Melee)";
@@ -247,12 +263,19 @@ function renderRuler(state, force = false) {
   );
 }
 
-function renderFear(fear) {
-  const sig = `${fear.count}|${fear.visible}|${fear.size}|${fear.show_pips}`;
+function renderFear(state) {
+  const isDaggerheart = (state.game_system || "daggerheart") === "daggerheart";
+  const fear = state.fear;
+  const sig = `${isDaggerheart}|${fear.count}|${fear.visible}|${fear.size}|${fear.show_pips}`;
   if (sig === lastFearSignature) {
     return;
   }
   lastFearSignature = sig;
+
+  if (!isDaggerheart) {
+    fearWidgetEl.classList.add("is-hidden");
+    return;
+  }
 
   fearNumberEl.textContent = String(fear.count);
   fearWidgetEl.classList.toggle("is-hidden", !fear.visible);
@@ -278,6 +301,73 @@ function renderFear(fear) {
     extra.textContent = `+${fear.count - MAX_VISIBLE_PIPS}`;
     fearPipsEl.appendChild(extra);
   }
+}
+
+function renderInitiative(state) {
+  const isDnd = state.game_system === "dnd5e";
+  const init = state.initiative || { round: 1, active_entry_id: null, visible: false, size: "md", entries: [] };
+  const sig = JSON.stringify([isDnd, init.round, init.active_entry_id, init.visible, init.size, init.entries]);
+  if (sig === lastInitSignature) {
+    return;
+  }
+  lastInitSignature = sig;
+
+  const entries = init.entries || [];
+  const shouldShow = isDnd && init.visible && (entries.length > 0 || state.mode === "fear");
+  initWidgetEl.classList.toggle("is-hidden", !shouldShow);
+  if (!shouldShow) {
+    return;
+  }
+
+  initWidgetEl.classList.remove("init-size-sm", "init-size-md", "init-size-lg");
+  initWidgetEl.classList.add(`init-size-${init.size || "md"}`);
+  initRoundEl.textContent = `ROUND ${init.round || 1}`;
+  initListEl.innerHTML = "";
+
+  if (entries.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "initiative-empty";
+    empty.textContent = "In attesa del combattimento";
+    initListEl.appendChild(empty);
+    return;
+  }
+
+  entries.forEach((entry) => {
+    const row = document.createElement("div");
+    row.className = `initiative-entry kind-${entry.kind}`;
+    const isActive = entry.id === init.active_entry_id;
+    if (isActive) {
+      row.classList.add("is-active");
+    }
+
+    const score = document.createElement("span");
+    score.className = "initiative-score";
+    score.textContent = String(entry.initiative);
+
+    const name = document.createElement("span");
+    name.className = "initiative-name";
+    name.textContent = entry.name;
+
+    row.append(score, name);
+    if (isActive) {
+      const turnTag = document.createElement("span");
+      turnTag.className = "initiative-turn-tag";
+      turnTag.textContent = "TURNO";
+      row.appendChild(turnTag);
+    }
+    initListEl.appendChild(row);
+  });
+}
+
+function renderGridOverlay(state) {
+  const show = Boolean(state && state.mode === "combat" && state.show_grid && frameWidth > 0);
+  gridLayerEl.classList.toggle("is-hidden", !show);
+  if (!show) {
+    return;
+  }
+  const squaresAcross = Math.max(2, getMapWidthFt(state) / FEET_PER_SQUARE);
+  const cellPx = Math.max(8, frameWidth / squaresAcross);
+  gridLayerEl.style.backgroundSize = `${cellPx.toFixed(2)}px ${cellPx.toFixed(2)}px`;
 }
 
 function renderNarrativeScene(state) {
@@ -433,6 +523,9 @@ function buildTokenNode(token, state) {
   if (token.show_name === false) {
     el.classList.add("is-name-hidden");
   }
+  if (state.game_system === "dnd5e" && state.active_turn_token_id && token.id === state.active_turn_token_id) {
+    el.classList.add("is-active-turn");
+  }
   el.dataset.tokenId = token.id;
   el.style.width = `${getTokenWidthPercent(token.diameter_ft, state)}%`;
   el.style.setProperty("--token-color", token.color);
@@ -467,6 +560,37 @@ function buildTokenNode(token, state) {
   label.textContent = token.name;
   metaStack.appendChild(label);
 
+  // Indicatore salute privacy-safe (solo se configurato dal DM in D&D 5e)
+  if (state.game_system === "dnd5e" && token.hp_display && token.hp_display !== "hidden") {
+    if ((token.hp_display === "bar" || token.hp_display === "numbers") && typeof token.hp_ratio === "number") {
+      const bar = document.createElement("div");
+      bar.className = "token-hp-bar";
+      const fill = document.createElement("div");
+      fill.className = "token-hp-fill";
+      const pct = Math.max(0, Math.min(100, Math.round(token.hp_ratio * 100)));
+      fill.style.width = `${pct}%`;
+      if (pct <= 25) fill.classList.add("is-critical");
+      else if (pct <= 50) fill.classList.add("is-bloodied");
+      bar.appendChild(fill);
+      metaStack.appendChild(bar);
+
+      if (token.hp_display === "numbers" && token.hp_current !== null && token.hp_max !== null) {
+        const num = document.createElement("span");
+        num.className = "token-hp-numbers";
+        const tempTxt = token.hp_temp > 0 ? ` +${token.hp_temp}` : "";
+        num.textContent = `${token.hp_current}/${token.hp_max}${tempTxt} PF`;
+        metaStack.appendChild(num);
+      }
+    } else if (token.hp_display === "status" && token.hp_label) {
+      const pill = document.createElement("span");
+      pill.className = "token-hp-status-pill";
+      if (token.hp_label === "Sanguinante") pill.classList.add("is-bloodied");
+      else if (token.hp_label === "Critico" || token.hp_label === "A terra") pill.classList.add("is-critical");
+      pill.textContent = token.hp_label;
+      metaStack.appendChild(pill);
+    }
+  }
+
   if (token.statuses && token.statuses.length > 0) {
     const statusRow = document.createElement("div");
     statusRow.className = "token-status-row";
@@ -484,7 +608,10 @@ function buildTokenNode(token, state) {
   return el;
 }
 
-function getTokenContentSignature(token) {
+function getTokenContentSignature(token, state) {
+  const isActiveTurn = Boolean(
+    state.game_system === "dnd5e" && state.active_turn_token_id && token.id === state.active_turn_token_id,
+  );
   return JSON.stringify([
     token.name,
     token.kind,
@@ -493,6 +620,13 @@ function getTokenContentSignature(token) {
     token.image || null,
     token.show_name !== false,
     token.statuses || [],
+    token.hp_display || "hidden",
+    token.hp_label || null,
+    token.hp_ratio ?? null,
+    token.hp_current ?? null,
+    token.hp_max ?? null,
+    token.hp_temp || 0,
+    isActiveTurn,
   ]);
 }
 
@@ -508,7 +642,7 @@ function reconcileTokens(state) {
   }
 
   tokens.forEach((token) => {
-    const contentSig = getTokenContentSignature(token);
+    const contentSig = getTokenContentSignature(token, state);
     const widthPct = `${getTokenWidthPercent(token.diameter_ft, state)}%`;
     const existing = tokenNodes.get(token.id);
 
@@ -653,6 +787,7 @@ function renderCombatScene(state) {
     fitMapFrame();
   }
 
+  renderGridOverlay(state);
   reconcileProps(state);
   reconcileTokens(state);
   renderMasks(state);
@@ -662,10 +797,16 @@ function renderCombatScene(state) {
 function renderState(state) {
   lastState = state;
   stageEl.dataset.mode = state.mode;
+  stageEl.dataset.system = state.game_system || "daggerheart";
+  document.title =
+    state.game_system === "dnd5e"
+      ? "D&D 5e — Schermo Giocatori"
+      : "Daggerheart — Schermo Giocatori";
 
   renderNarrativeScene(state);
   renderCombatScene(state);
-  renderFear(state.fear);
+  renderFear(state);
+  renderInitiative(state);
 }
 
 mapImageEl.addEventListener("load", () => {
@@ -673,6 +814,7 @@ mapImageEl.addEventListener("load", () => {
     currentMapRatio = mapImageEl.naturalWidth / mapImageEl.naturalHeight;
     fitMapFrame();
     if (lastState && lastState.mode === "combat") {
+      renderGridOverlay(lastState);
       reconcileProps(lastState);
       renderRuler(lastState, true);
     }
@@ -682,6 +824,7 @@ mapImageEl.addEventListener("load", () => {
 window.addEventListener("resize", () => {
   if (lastState && lastState.mode === "combat") {
     fitMapFrame();
+    renderGridOverlay(lastState);
     renderRuler(lastState, true);
   }
 });

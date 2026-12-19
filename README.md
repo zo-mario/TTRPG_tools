@@ -1,6 +1,6 @@
-# Daggerheart Dual-Screen Table
+# TTRPG Dual-Screen Table (Daggerheart & D&D 5e)
 
-Applicazione web locale, minimale e ad alto contrasto per gestire sessioni del TTRPG **Daggerheart** su doppio schermo (Console Master privata + Schermo Giocatori a tutto schermo), con sincronizzazione istantanea via **WebSocket**.
+Applicazione web locale, minimale e ad alto contrasto per gestire sessioni TTRPG su doppio schermo (Console Master privata + Schermo Giocatori a tutto schermo), con supporto multi-sistema (**Daggerheart** e **Dungeons & Dragons 5e**) e sincronizzazione istantanea via **WebSocket**.
 
 ---
 
@@ -14,9 +14,10 @@ Applicazione web locale, minimale e ad alto contrasto per gestire sessioni del T
 - **Due viste sincronizzate in tempo reale** (senza ricaricare la pagina):
   - **Console Master (`/gm`)**: controlli privati per Paura, cambio scena, sfondi, mappa, modifica token, misurazione distanze e **anteprima live** di ciò che vedono i giocatori.
   - **Schermo Giocatori (`/display`)**: finestra completamente pulita (nessun menu o pulsante).
-- **Gestione Punti Paura (Fear)**:
-  - Incremento (`+1`), decremento (`-1`), azzeramento e impostazione numerica diretta.
-  - Opzioni per **mostrare/nascondere** l'indicatore ai giocatori, **ridimensionarlo** (`Piccolo`, `Medio`, `Grande`) e attivare/disattivare i segnalini visivi.
+- **Multi-sistema GdR (Daggerheart + D&D 5e) e Launcher Campagne**:
+  - All'avvio scegli subito una **campagna esistente** oppure creane una nuova scegliendo il **sistema di gioco** (*Daggerheart* o *Dungeons & Dragons 5e*): ogni campagna ricorda automaticamente il proprio sistema e adatta Console Master e Schermo Giocatori.
+  - **Daggerheart**: gestione **Punti Paura (Fear)** con segnalini visivi, righello con fasce narrative (*Mischia*, *Molto Vicino*, *Vicino*, *Lontano*, *Molto Lontano*) e preset taglie/status Daggerheart.
+  - **D&D 5e**: **Tracker Iniziativa & Round** sincronizzato su `/display` (nasconde automaticamente i nemici non ancora rivelati ed evidenzia con un anello dorato il token di turno sulla mappa), **Condizioni ufficiali 5e** (inclusa *Concentrazione*), **PF / PF temporanei / CA privati** per il DM con scelta di cosa mostrare ai giocatori (*Nascosto* / *Stato narrativo Sanguinante* / *Barra vita* / *Numeri PF*), righello a **quadretti da 5 ft** e **Griglia tattica 5 ft** opzionale.
 - **Cambio rapido di vista**:
   - *Solo Paura*, *Sfondo Narrativo* e *Mappa Combattimento*.
 - **Modalità Narrativa**:
@@ -150,7 +151,8 @@ TTRPG_tools/
 │   └── build_release.py         # Compila dist/DaggerheartTable-Windows.zip
 ├── app/
 │   ├── main.py                  # Route FastAPI, API REST, WebSocket e servizio asset
-│   ├── models.py                # Modelli Pydantic (token, oggetti, maschere, campagne, scenari)
+│   ├── systems.py               # Registro multi-sistema GdR (Daggerheart, D&D 5e, estensibile)
+│   ├── models.py                # Modelli Pydantic (token, iniziativa, oggetti, maschere, campagne)
 │   ├── campaigns.py             # Gestione e salvataggio atomico Campagne e Scenari
 │   ├── state.py                 # Gestione stato in memoria e salvataggio atomico JSON
 │   ├── assets.py                # Scansione sicura assets/ + pack integrato builtin_assets/
