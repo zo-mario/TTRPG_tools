@@ -1,12 +1,15 @@
 /* ==========================================================================
    Console Master (/gm)
-   Gestisce comandi REST, scansione asset, mappa interattiva, righello,
-   modifica token (dimensioni e status), finestra giocatori e anteprima live.
+   Gestisce Campagne, Scenari, asset a sottocartelle, Paura, Sfondi,
+   Mappa combattimento, Token, Ostacoli/Oggetti interagibili, Aree mascherate,
+   Righello, Finestra Giocatori e Anteprima Live.
    ========================================================================== */
 
-// --- Barra superiore e controlli Paura ---
+// --- Barra superiore, Campagna rapida e controlli Paura ---
 const wsStatusEl = document.getElementById("ws-status");
 const displayCountEl = document.getElementById("display-count");
+const quickCampaignSelectEl = document.getElementById("quick-campaign-select");
+const campaignFolderHintEl = document.getElementById("campaign-folder-hint");
 const gmFearValueEl = document.getElementById("gm-fear-value");
 const fearDirectInputEl = document.getElementById("fear-direct-input");
 const fearVisibleToggleEl = document.getElementById("fear-visible-toggle");
@@ -18,7 +21,9 @@ const previewModeBadgeEl = document.getElementById("preview-mode-badge");
 const previewBgImageEl = document.getElementById("preview-bg-image");
 const previewMapFrameEl = document.getElementById("preview-map-frame");
 const previewMapImageEl = document.getElementById("preview-map-image");
+const previewPropLayerEl = document.getElementById("preview-prop-layer");
 const previewTokenLayerEl = document.getElementById("preview-token-layer");
+const previewMaskLayerEl = document.getElementById("preview-mask-layer");
 const previewRulerLayerEl = document.getElementById("preview-ruler-layer");
 const previewRulerSvgEl = document.getElementById("preview-ruler-svg");
 const previewSceneNoteEl = document.getElementById("preview-scene-note");
@@ -26,12 +31,16 @@ const previewFearWidgetEl = document.getElementById("preview-fear-widget");
 const previewFearNumberEl = document.getElementById("preview-fear-number");
 const previewFearPipsEl = document.getElementById("preview-fear-pips");
 
-// --- Sfondi, Mappa e Righello ---
+// --- Sfondi, Mappa, Righello, Maschere ---
+const bgSectionPillsEl = document.getElementById("bg-section-pills");
 const backgroundsGridEl = document.getElementById("backgrounds-grid");
+const mapSectionFilterEl = document.getElementById("map-section-filter");
 const mapSelectEl = document.getElementById("map-select");
 const mapHintTextEl = document.getElementById("map-hint-text");
 const rulerModeBtnEl = document.getElementById("ruler-mode-btn");
 const rulerClearBtnEl = document.getElementById("ruler-clear-btn");
+const maskModeBtnEl = document.getElementById("mask-mode-btn");
+const lockPropsToggleEl = document.getElementById("lock-props-toggle");
 const rulerPublicToggleEl = document.getElementById("ruler-public-toggle");
 const mapScaleWidthInputEl = document.getElementById("map-scale-width");
 const mapScaleUnitSelectEl = document.getElementById("map-scale-unit");
@@ -39,12 +48,20 @@ const mapScaleUnitSelectEl = document.getElementById("map-scale-unit");
 const gmMapStageEl = document.getElementById("gm-map-stage");
 const gmMapFrameEl = document.getElementById("gm-map-frame");
 const gmMapImageEl = document.getElementById("gm-map-image");
+const gmPropLayerEl = document.getElementById("gm-prop-layer");
 const gmTokenLayerEl = document.getElementById("gm-token-layer");
+const gmMaskLayerEl = document.getElementById("gm-mask-layer");
+const gmMaskDraftEl = document.getElementById("gm-mask-draft");
 const gmRulerLayerEl = document.getElementById("gm-ruler-layer");
 const gmRulerSvgEl = document.getElementById("gm-ruler-svg");
 const gmRulerLabelEl = document.getElementById("gm-ruler-label");
 
-// --- Pannello Modifica Token selezionato ---
+// --- Contatori sotto-schede combattimento ---
+const subtabTokenCountEl = document.getElementById("subtab-token-count");
+const subtabPropCountEl = document.getElementById("subtab-prop-count");
+const subtabMaskCountEl = document.getElementById("subtab-mask-count");
+
+// --- Pannello Modifica Token ---
 const tokenEditorEmptyEl = document.getElementById("token-editor-empty");
 const tokenEditorBodyEl = document.getElementById("token-editor-body");
 const editorDeselectBtnEl = document.getElementById("editor-deselect-btn");
@@ -53,6 +70,7 @@ const editTokenKindEl = document.getElementById("edit-token-kind");
 const editTokenColorEl = document.getElementById("edit-token-color");
 const editTokenImagePickerEl = document.getElementById("edit-token-image-picker");
 const editTokenImagesCountEl = document.getElementById("edit-token-images-count");
+const tokenSectionFilterEditEl = document.getElementById("token-section-filter-edit");
 const editTokenIconPickerEl = document.getElementById("edit-token-icon-picker");
 const editTokenSizeRangeEl = document.getElementById("edit-token-size-range");
 const editTokenSizeValueEl = document.getElementById("edit-token-size-value");
@@ -62,7 +80,7 @@ const editCustomStatusInputEl = document.getElementById("edit-custom-status-inpu
 const sizePresetButtons = document.querySelectorAll(".size-preset-btn");
 const statusPresetButtons = document.querySelectorAll(".status-preset-btn");
 
-// --- Form creazione token ed elenco token ---
+// --- Creazione Token ed Elenco Token ---
 const tokenCreateFormEl = document.getElementById("token-create-form");
 const tokenNameInputEl = document.getElementById("token-name-input");
 const tokenKindSelectEl = document.getElementById("token-kind-select");
@@ -70,14 +88,67 @@ const tokenColorInputEl = document.getElementById("token-color-input");
 const tokenSizeSelectEl = document.getElementById("token-size-select");
 const createTokenImagePickerEl = document.getElementById("create-token-image-picker");
 const createTokenImagesCountEl = document.getElementById("create-token-images-count");
+const tokenSectionFilterCreateEl = document.getElementById("token-section-filter-create");
 const createTokenIconPickerEl = document.getElementById("create-token-icon-picker");
 const tokenHiddenCheckboxEl = document.getElementById("token-hidden-checkbox");
 const tokenListEl = document.getElementById("token-list");
 const tokenCountEl = document.getElementById("token-count");
 
+// --- Ostacoli e Oggetti interagibili (MapProp) ---
+const propEditorEmptyEl = document.getElementById("prop-editor-empty");
+const propEditorBodyEl = document.getElementById("prop-editor-body");
+const propEditorDeselectBtnEl = document.getElementById("prop-editor-deselect-btn");
+const editPropNameEl = document.getElementById("edit-prop-name");
+const editPropShapeEl = document.getElementById("edit-prop-shape");
+const editPropColorEl = document.getElementById("edit-prop-color");
+const editPropWidthEl = document.getElementById("edit-prop-width");
+const editPropHeightEl = document.getElementById("edit-prop-height");
+const editPropRotationEl = document.getElementById("edit-prop-rotation");
+const editPropWValEl = document.getElementById("edit-prop-w-val");
+const editPropHValEl = document.getElementById("edit-prop-h-val");
+const editPropRotValEl = document.getElementById("edit-prop-rot-val");
+const editPropToggleActiveBtnEl = document.getElementById("edit-prop-toggle-active-btn");
+const editPropStateLabelEl = document.getElementById("edit-prop-state-label");
+const editPropImagePickerEl = document.getElementById("edit-prop-image-picker");
+const editPropImagesCountEl = document.getElementById("edit-prop-images-count");
+const propSectionFilterEditEl = document.getElementById("prop-section-filter-edit");
+
+const propCreateFormEl = document.getElementById("prop-create-form");
+const propKindSelectEl = document.getElementById("prop-kind-select");
+const propNameInputEl = document.getElementById("prop-name-input");
+const propWidthInputEl = document.getElementById("prop-width-input");
+const propHeightInputEl = document.getElementById("prop-height-input");
+const propColorInputEl = document.getElementById("prop-color-input");
+const createPropImagePickerEl = document.getElementById("create-prop-image-picker");
+const createPropImagesCountEl = document.getElementById("create-prop-images-count");
+const propSectionFilterCreateEl = document.getElementById("prop-section-filter-create");
+const propHiddenCheckboxEl = document.getElementById("prop-hidden-checkbox");
+const propListEl = document.getElementById("prop-list");
+const propCountEl = document.getElementById("prop-count");
+
+// --- Aree Mascherate (MapMask) ---
+const maskCountEl = document.getElementById("mask-count");
+const maskListEl = document.getElementById("mask-list");
+const maskNextNameInputEl = document.getElementById("mask-next-name-input");
+
+// --- Campagne e Scenari ---
+const campaignCreateFormEl = document.getElementById("campaign-create-form");
+const campaignNameInputEl = document.getElementById("campaign-name-input");
+const campaignCopyCurrentEl = document.getElementById("campaign-copy-current");
+const campaignListEl = document.getElementById("campaign-list");
+const assetSectionCreateFormEl = document.getElementById("asset-section-create-form");
+const assetSectionNameInputEl = document.getElementById("asset-section-name-input");
+const scenariosCampaignNameEl = document.getElementById("scenarios-campaign-name");
+const scenarioSaveFormEl = document.getElementById("scenario-save-form");
+const scenarioNameInputEl = document.getElementById("scenario-name-input");
+const scenarioKeepPcsToggleEl = document.getElementById("scenario-keep-pcs-toggle");
+const scenarioListEl = document.getElementById("scenario-list");
+
 const modeButtons = document.querySelectorAll(".mode-btn");
 const sizeButtons = document.querySelectorAll(".size-btn");
 const workspaceTabs = document.querySelectorAll(".workspace-tab");
+const combatSubtabs = document.querySelectorAll(".combat-subtab");
+const shutdownOverlayEl = document.getElementById("shutdown-overlay");
 
 const MODE_LABELS = {
   fear: "Solo Paura",
@@ -96,26 +167,48 @@ const FEET_PER_METER = 3.28084;
 const FEET_PER_SQUARE = 5.0;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-const shutdownOverlayEl = document.getElementById("shutdown-overlay");
-
-// Stato locale della Console Master
+// --- Stato locale della Console Master ---
 let currentState = null;
-let currentAssets = { backgrounds: [], maps: [], tokens: [] };
+let currentAssets = {
+  backgrounds: [],
+  maps: [],
+  tokens: [],
+  props: [],
+  sections: { backgrounds: [], maps: [], tokens: [], props: [] },
+  all_sections: [],
+};
+let currentCampaigns = { active_campaign_id: null, campaigns: [] };
 let lastAssetsSignature = "";
+
+// Filtri sottocartella asset per categoria ("__all__" | "__root__" | "<sezione>")
+const sectionFilters = {
+  backgrounds: "__all__",
+  maps: "__all__",
+  tokens: "__all__",
+  props: "__all__",
+};
+
 let selectedTokenId = null;
+let selectedPropId = null;
 let selectedCreateIcon = null;
 let selectedCreateImage = null;
+let selectedCreatePropImage = null;
 let gmMapRatio = DEFAULT_MAP_RATIO;
-let draggingState = null; // Trascinamento token in corso
-let rulerToolActive = false; // Strumento righello attivo
-let measuringState = null; // Misurazione in corso { x1, y1, x2, y2, lastSentAt }
+
+let draggingToken = null;
+let draggingProp = null;
+let rulerToolActive = false;
+let maskToolActive = false;
+let measuringState = null;
+let maskingDraft = null;
+
 let playerDisplayWindow = null;
 let gmSocket = null;
 let isShuttingDown = false;
 let assetsPollTimerId = null;
 
 /* --------------------------------------------------------------------------
-   Funzioni di utilità generali
+   Funzioni di utilità generali e streaming WebSocket
    -------------------------------------------------------------------------- */
 
 async function sendApi(url, method, body) {
@@ -131,15 +224,9 @@ async function sendApi(url, method, body) {
   return response;
 }
 
-/**
- * Invia uno spostamento token direttamente sul WebSocket aperto (latenza minima).
- * Se il WebSocket non è pronto, usa come fallback la chiamata HTTP PATCH.
- */
 function streamTokenMove(tokenId, x, y, persist) {
   const roundedX = Number(x.toFixed(4));
   const roundedY = Number(y.toFixed(4));
-
-  // Aggiorna subito lo stato locale e l'anteprima giocatori in Console
   applyGmTokenMove(tokenId, roundedX, roundedY);
 
   if (gmSocket && gmSocket.readyState === WebSocket.OPEN) {
@@ -154,7 +241,6 @@ function streamTokenMove(tokenId, x, y, persist) {
     );
     return;
   }
-
   sendApi(`/api/tokens/${encodeURIComponent(tokenId)}`, "PATCH", {
     x: roundedX,
     y: roundedY,
@@ -162,22 +248,37 @@ function streamTokenMove(tokenId, x, y, persist) {
   });
 }
 
-/**
- * Invia l'aggiornamento live del righello direttamente sul WebSocket aperto.
- */
-function streamRulerMove(rulerObj) {
-  applyGmRulerMove(rulerObj);
+function streamPropMove(propId, x, y, persist) {
+  const roundedX = Number(x.toFixed(4));
+  const roundedY = Number(y.toFixed(4));
+  applyGmPropMove(propId, roundedX, roundedY);
 
   if (gmSocket && gmSocket.readyState === WebSocket.OPEN) {
     gmSocket.send(
       JSON.stringify({
-        type: "ruler_move",
-        ruler: rulerObj,
+        type: "prop_move",
+        id: propId,
+        x: roundedX,
+        y: roundedY,
+        persist,
       }),
     );
     return;
   }
+  sendApi(`/api/props/${encodeURIComponent(propId)}`, "PATCH", {
+    x: roundedX,
+    y: roundedY,
+    persist,
+  });
+}
 
+function streamRulerMove(rulerObj) {
+  applyGmRulerMove(rulerObj);
+
+  if (gmSocket && gmSocket.readyState === WebSocket.OPEN) {
+    gmSocket.send(JSON.stringify({ type: "ruler_move", ruler: rulerObj }));
+    return;
+  }
   sendApi("/api/ruler", "PUT", { ruler: rulerObj });
 }
 
@@ -187,28 +288,25 @@ function clamp01(value) {
 
 function getInitials(name) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) {
-    return "?";
-  }
-  if (parts.length === 1) {
-    return parts[0].slice(0, 2).toUpperCase();
-  }
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
 function getSelectedToken() {
-  if (!currentState || !selectedTokenId) {
-    return null;
-  }
+  if (!currentState || !selectedTokenId) return null;
   return (currentState.tokens || []).find((t) => t.id === selectedTokenId) || null;
+}
+
+function getSelectedProp() {
+  if (!currentState || !selectedPropId) return null;
+  return (currentState.props || []).find((p) => p.id === selectedPropId) || null;
 }
 
 function fitFrameToContainer(containerEl, frameEl, ratio) {
   const stageW = containerEl.clientWidth;
   const stageH = containerEl.clientHeight;
-  if (stageW <= 0 || stageH <= 0) {
-    return;
-  }
+  if (stageW <= 0 || stageH <= 0) return;
 
   let width = stageW;
   let height = width / ratio;
@@ -216,36 +314,31 @@ function fitFrameToContainer(containerEl, frameEl, ratio) {
     height = stageH;
     width = height * ratio;
   }
-
   frameEl.style.width = `${Math.floor(width)}px`;
   frameEl.style.height = `${Math.floor(height)}px`;
 }
 
-/**
- * Converte la larghezza stimata della mappa in piedi per scalare i token in modo
- * fisicamente proporzionale (es. un token Medio = 5 ft / 1.5 m reali).
- */
 function getMapWidthFt(state) {
   const raw = state && state.map_scale_width > 0 ? state.map_scale_width : 120;
   const unit = state && state.map_scale_unit ? state.map_scale_unit : "ft";
-  if (unit === "m") {
-    return raw * FEET_PER_METER;
-  }
-  if (unit === "sq") {
-    return raw * FEET_PER_SQUARE;
-  }
+  if (unit === "m") return raw * FEET_PER_METER;
+  if (unit === "sq") return raw * FEET_PER_SQUARE;
   return raw;
 }
 
 function getTokenWidthPercent(diameterFt, state) {
   const mapFt = Math.max(1, getMapWidthFt(state));
-  const ratio = Math.max(0.005, Math.min(1, (diameterFt || 5) / mapFt));
-  return ratio * 100;
+  return Math.max(0.005, Math.min(1, (diameterFt || 5) / mapFt)) * 100;
 }
 
-/**
- * Formatta il diametro fisico di un token nell'unità corrente della mappa.
- */
+function getPropSizePercent(prop, state) {
+  const mapWidthFt = Math.max(1, getMapWidthFt(state));
+  const mapHeightFt = Math.max(1, mapWidthFt / gmMapRatio);
+  const wPct = Math.max(0.8, Math.min(100, ((prop.width_ft || 5) / mapWidthFt) * 100));
+  const hPct = Math.max(0.8, Math.min(100, ((prop.height_ft || 5) / mapHeightFt) * 100));
+  return { wPct, hPct };
+}
+
 function formatTokenDiameter(diameterFt, state) {
   const ft = diameterFt || 5;
   const meters = ft / FEET_PER_METER;
@@ -256,19 +349,11 @@ function formatTokenDiameter(diameterFt, state) {
   const mText = `${meters.toFixed(1)} m`;
   const sqText = `${Math.abs(squares - Math.round(squares)) < 0.05 ? Math.round(squares) : squares.toFixed(1)} quad.`;
 
-  if (unit === "m") {
-    return `${mText} (${ftText})`;
-  }
-  if (unit === "sq") {
-    return `${sqText} (${ftText} / ${mText})`;
-  }
+  if (unit === "m") return `${mText} (${ftText})`;
+  if (unit === "sq") return `${sqText} (${ftText} / ${mText})`;
   return `${ftText} (${mText})`;
 }
 
-/**
- * Calcola la distanza reale usando le proporzioni effettive della mappa e
- * restituisce misura + fascia di distanza Daggerheart.
- */
 function formatRulerDistance(ruler, scaleWidth, scaleUnit, mapRatio) {
   const dx = (ruler.x2 - ruler.x1) * scaleWidth;
   const dy = ((ruler.y2 - ruler.y1) / mapRatio) * scaleWidth;
@@ -280,52 +365,132 @@ function formatRulerDistance(ruler, scaleWidth, scaleUnit, mapRatio) {
     feet = dist;
     formatted = `${Math.round(dist)} ft`;
   } else if (scaleUnit === "m") {
-    feet = dist * 3.28084;
+    feet = dist * FEET_PER_METER;
     formatted = `${dist < 10 ? dist.toFixed(1) : Math.round(dist)} m`;
   } else {
-    feet = dist * 5;
+    feet = dist * FEET_PER_SQUARE;
     const sqVal = dist < 10 ? dist.toFixed(1) : Math.round(dist);
     formatted = `${sqVal} quad. (${Math.round(feet)} ft)`;
   }
 
   let band = "Fuori portata";
-  if (feet <= 5) {
-    band = "Mischia (Melee)";
-  } else if (feet <= 15) {
-    band = "Molto Vicino";
-  } else if (feet <= 30) {
-    band = "Vicino (Close)";
-  } else if (feet <= 60) {
-    band = "Lontano (Far)";
-  } else if (feet <= 120) {
-    band = "Molto Lontano";
-  }
+  if (feet <= 5) band = "Mischia (Melee)";
+  else if (feet <= 15) band = "Molto Vicino";
+  else if (feet <= 30) band = "Vicino (Close)";
+  else if (feet <= 60) band = "Lontano (Far)";
+  else if (feet <= 120) band = "Molto Lontano";
 
   return `${formatted} · ${band}`;
 }
 
 /* --------------------------------------------------------------------------
-   Scansione e rendering elenchi asset locali (backgrounds, maps, tokens)
+   Gestione sottocartelle / filtri asset (Punto 3 + assets/props/)
    -------------------------------------------------------------------------- */
+
+function getKnownSections(category) {
+  const fromCategory = (currentAssets.sections && currentAssets.sections[category]) || [];
+  const all = currentAssets.all_sections || [];
+  const merged = new Set([...fromCategory, ...all]);
+  return Array.from(merged).sort((a, b) => a.localeCompare(b, "it", { sensitivity: "base" }));
+}
+
+function filterAssetsBySection(list, sectionValue) {
+  if (!sectionValue || sectionValue === "__all__") {
+    return list;
+  }
+  if (sectionValue === "__root__") {
+    return list.filter((item) => !item.includes("/"));
+  }
+  const prefix = `${sectionValue}/`;
+  return list.filter((item) => item.startsWith(prefix));
+}
+
+function populateSectionSelect(selectEl, category) {
+  const sections = getKnownSections(category);
+  let current = sectionFilters[category] || "__all__";
+  if (current !== "__all__" && current !== "__root__" && !sections.includes(current)) {
+    current = "__all__";
+    sectionFilters[category] = current;
+  }
+
+  selectEl.innerHTML = "";
+  const allOpt = document.createElement("option");
+  allOpt.value = "__all__";
+  allOpt.textContent = "Tutte le sezioni";
+  selectEl.appendChild(allOpt);
+
+  const rootOpt = document.createElement("option");
+  rootOpt.value = "__root__";
+  rootOpt.textContent = "Generali";
+  selectEl.appendChild(rootOpt);
+
+  sections.forEach((sec) => {
+    const opt = document.createElement("option");
+    opt.value = sec;
+    opt.textContent = sec;
+    selectEl.appendChild(opt);
+  });
+
+  selectEl.value = current;
+}
+
+function renderBackgroundSectionPills() {
+  const sections = getKnownSections("backgrounds");
+  let current = sectionFilters.backgrounds;
+  if (current !== "__all__" && current !== "__root__" && !sections.includes(current)) {
+    current = "__all__";
+    sectionFilters.backgrounds = current;
+  }
+
+  bgSectionPillsEl.innerHTML = "";
+  const entries = [
+    { value: "__all__", label: "Tutte" },
+    { value: "__root__", label: "Generali" },
+    ...sections.map((s) => ({ value: s, label: s })),
+  ];
+
+  entries.forEach((entry) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-sm";
+    btn.classList.toggle("is-active", current === entry.value);
+    btn.textContent = entry.label;
+    btn.addEventListener("click", () => {
+      sectionFilters.backgrounds = entry.value;
+      renderBackgroundSectionPills();
+      renderBackgroundsGrid();
+    });
+    bgSectionPillsEl.appendChild(btn);
+  });
+}
 
 async function refreshAssets(forceRender = false) {
   try {
     const response = await fetch("/api/assets", { cache: "no-store" });
-    if (!response.ok) {
-      return;
-    }
+    if (!response.ok) return;
     const data = await response.json();
     const signature = JSON.stringify(data);
     if (forceRender || signature !== lastAssetsSignature) {
       currentAssets = data;
       lastAssetsSignature = signature;
-      renderBackgroundsGrid();
-      renderMapSelect();
-      renderTokenImagePickers();
+      renderAllAssetPickers();
     }
   } catch (err) {
     console.error("Impossibile aggiornare elenco file:", err);
   }
+}
+
+function renderAllAssetPickers() {
+  renderBackgroundSectionPills();
+  renderBackgroundsGrid();
+  populateSectionSelect(mapSectionFilterEl, "maps");
+  renderMapSelect();
+  populateSectionSelect(tokenSectionFilterCreateEl, "tokens");
+  populateSectionSelect(tokenSectionFilterEditEl, "tokens");
+  renderTokenImagePickers();
+  populateSectionSelect(propSectionFilterCreateEl, "props");
+  populateSectionSelect(propSectionFilterEditEl, "props");
+  renderPropImagePickers();
 }
 
 function renderBackgroundsGrid() {
@@ -345,41 +510,43 @@ function renderBackgroundsGrid() {
   });
   backgroundsGridEl.appendChild(neutralCard);
 
-  currentAssets.backgrounds.forEach((filename) => {
+  const filtered = filterAssetsBySection(currentAssets.backgrounds || [], sectionFilters.backgrounds);
+  filtered.forEach((relPath) => {
     const card = document.createElement("button");
     card.type = "button";
     card.className = "asset-card";
-    card.classList.toggle("is-selected", activeBackground === filename);
+    card.classList.toggle("is-selected", activeBackground === relPath);
 
     const img = document.createElement("img");
     img.className = "asset-thumb";
-    img.src = `/assets/backgrounds/${encodeURIComponent(filename)}`;
-    img.alt = filename;
+    img.src = window.buildAssetUrl("backgrounds", relPath);
+    img.alt = relPath;
     img.loading = "lazy";
+    img.decoding = "async";
 
     const caption = document.createElement("span");
     caption.className = "asset-name";
-    caption.title = filename;
-    caption.textContent = filename;
+    caption.title = relPath;
+    caption.textContent = relPath;
 
-    card.appendChild(img);
-    card.appendChild(caption);
+    card.append(img, caption);
     card.addEventListener("click", () => {
-      sendApi("/api/background", "PUT", { background: filename });
+      sendApi("/api/background", "PUT", { background: relPath });
     });
     backgroundsGridEl.appendChild(card);
   });
 
-  if (currentAssets.backgrounds.length === 0) {
+  if (filtered.length === 0) {
     const hint = document.createElement("p");
     hint.className = "empty-hint";
-    hint.textContent = "Nessuna immagine in assets/backgrounds/. Copia qui i tuoi file PNG, JPG o WEBP.";
+    hint.textContent = "Nessuna immagine trovata in questa sezione di assets/backgrounds/.";
     backgroundsGridEl.appendChild(hint);
   }
 }
 
 function renderMapSelect() {
   const activeMap = currentState ? currentState.combat_map || "" : "";
+  const filtered = filterAssetsBySection(currentAssets.maps || [], sectionFilters.maps);
   mapSelectEl.innerHTML = "";
 
   const emptyOpt = document.createElement("option");
@@ -387,10 +554,13 @@ function renderMapSelect() {
   emptyOpt.textContent = "Area neutra scura (nessuna mappa)";
   mapSelectEl.appendChild(emptyOpt);
 
-  currentAssets.maps.forEach((filename) => {
+  // Mantiene comunque visibile la mappa attiva se appartiene a un'altra sezione filtrata
+  const listToShow = activeMap && !filtered.includes(activeMap) ? [activeMap, ...filtered] : filtered;
+
+  listToShow.forEach((relPath) => {
     const opt = document.createElement("option");
-    opt.value = filename;
-    opt.textContent = filename;
+    opt.value = relPath;
+    opt.textContent = relPath;
     mapSelectEl.appendChild(opt);
   });
 
@@ -398,18 +568,16 @@ function renderMapSelect() {
 }
 
 /**
- * Costruisce una galleria visuale con anteprime circolari delle immagini locali
- * presenti in assets/tokens/ per selezionare la facciata del token con un clic.
+ * Galleria visuale riutilizzabile per scegliere immagini da `assets/tokens/` o `assets/props/`.
  */
-function buildTokenImagePicker(containerEl, activeImage, onSelect) {
+function buildImageAssetPicker(containerEl, category, filteredList, activeImage, onSelect) {
   containerEl.innerHTML = "";
 
-  // Prima opzione: nessuna immagine (usa icona o iniziali)
   const noneBtn = document.createElement("button");
   noneBtn.type = "button";
   noneBtn.className = "token-image-btn";
   noneBtn.classList.toggle("is-active", !activeImage);
-  noneBtn.title = "Nessuna immagine (usa icona o iniziali)";
+  noneBtn.title = "Nessuna immagine";
   noneBtn.innerHTML = `
     <span class="token-image-preview token-image-none-circle">No img</span>
     <span class="token-image-caption">Nessuna</span>
@@ -417,84 +585,102 @@ function buildTokenImagePicker(containerEl, activeImage, onSelect) {
   noneBtn.addEventListener("click", () => onSelect(null));
   containerEl.appendChild(noneBtn);
 
-  currentAssets.tokens.forEach((filename) => {
+  filteredList.forEach((relPath) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "token-image-btn";
-    btn.classList.toggle("is-active", activeImage === filename);
-    btn.title = filename;
+    btn.classList.toggle("is-active", activeImage === relPath);
+    btn.title = relPath;
 
     const img = document.createElement("img");
     img.className = "token-image-preview";
-    img.src = `/assets/tokens/${encodeURIComponent(filename)}`;
-    img.alt = filename;
+    img.src = window.buildAssetUrl(category, relPath);
+    img.alt = relPath;
     img.loading = "lazy";
     img.decoding = "async";
 
+    const baseName = window.getAssetBasename(relPath).replace(/\.[^.]+$/, "");
     const caption = document.createElement("span");
     caption.className = "token-image-caption";
-    caption.textContent = filename.replace(/\.[^.]+$/, "");
+    caption.textContent = baseName;
 
     btn.append(img, caption);
-    btn.addEventListener("click", () => onSelect(filename));
+    btn.addEventListener("click", () => onSelect(relPath));
     containerEl.appendChild(btn);
   });
 
-  if (currentAssets.tokens.length === 0) {
+  if (filteredList.length === 0) {
     const hint = document.createElement("span");
     hint.className = "field-label";
-    hint.textContent = "Copia immagini PNG/JPG/WEBP in assets/tokens/ per vederle qui.";
+    hint.textContent = `Nessuna immagine in questa sezione di assets/${category}/.`;
     containerEl.appendChild(hint);
   }
 }
 
-function renderCreateImagePicker() {
-  if (selectedCreateImage && !currentAssets.tokens.includes(selectedCreateImage)) {
+function renderTokenImagePickers() {
+  const filtered = filterAssetsBySection(currentAssets.tokens || [], sectionFilters.tokens);
+  if (selectedCreateImage && !(currentAssets.tokens || []).includes(selectedCreateImage)) {
     selectedCreateImage = null;
   }
-  createTokenImagesCountEl.textContent = String(currentAssets.tokens.length);
-  buildTokenImagePicker(createTokenImagePickerEl, selectedCreateImage, (filename) => {
-    selectedCreateImage = filename;
-    if (filename) {
+  createTokenImagesCountEl.textContent = String(filtered.length);
+  buildImageAssetPicker(createTokenImagePickerEl, "tokens", filtered, selectedCreateImage, (relPath) => {
+    selectedCreateImage = relPath;
+    if (relPath) {
       selectedCreateIcon = null;
       renderCreateIconPicker();
     }
-    renderCreateImagePicker();
+    renderTokenImagePickers();
   });
-}
 
-function renderEditImagePicker(token) {
-  editTokenImagesCountEl.textContent = String(currentAssets.tokens.length);
-  if (!token) {
+  const selectedToken = getSelectedToken();
+  editTokenImagesCountEl.textContent = String(filtered.length);
+  if (!selectedToken) {
     editTokenImagePickerEl.innerHTML = "";
     return;
   }
-  buildTokenImagePicker(editTokenImagePickerEl, token.image || null, (filename) => {
-    if (filename) {
-      sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", {
-        image: filename,
+  buildImageAssetPicker(editTokenImagePickerEl, "tokens", filtered, selectedToken.image || null, (relPath) => {
+    if (relPath) {
+      sendApi(`/api/tokens/${encodeURIComponent(selectedToken.id)}`, "PATCH", {
+        image: relPath,
         clear_icon: true,
       });
     } else {
-      sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", {
+      sendApi(`/api/tokens/${encodeURIComponent(selectedToken.id)}`, "PATCH", {
         clear_image: true,
       });
     }
   });
 }
 
-function renderTokenImagePickers() {
-  renderCreateImagePicker();
-  renderEditImagePicker(getSelectedToken());
+function renderPropImagePickers() {
+  const filtered = filterAssetsBySection(currentAssets.props || [], sectionFilters.props);
+  if (selectedCreatePropImage && !(currentAssets.props || []).includes(selectedCreatePropImage)) {
+    selectedCreatePropImage = null;
+  }
+  createPropImagesCountEl.textContent = String(filtered.length);
+  buildImageAssetPicker(createPropImagePickerEl, "props", filtered, selectedCreatePropImage, (relPath) => {
+    selectedCreatePropImage = relPath;
+    renderPropImagePickers();
+  });
+
+  const selectedProp = getSelectedProp();
+  editPropImagesCountEl.textContent = String(filtered.length);
+  if (!selectedProp) {
+    editPropImagePickerEl.innerHTML = "";
+    return;
+  }
+  buildImageAssetPicker(editPropImagePickerEl, "props", filtered, selectedProp.image || null, (relPath) => {
+    if (relPath) {
+      sendApi(`/api/props/${encodeURIComponent(selectedProp.id)}`, "PATCH", { image: relPath });
+    } else {
+      sendApi(`/api/props/${encodeURIComponent(selectedProp.id)}`, "PATCH", { clear_image: true });
+    }
+  });
 }
 
-/**
- * Costruisce una griglia di pulsanti per scegliere un'icona/disegno vettoriale.
- */
 function buildIconPicker(containerEl, activeIcon, onSelect) {
   containerEl.innerHTML = "";
 
-  // Prima opzione: nessuna icona (mostra iniziali)
   const noneBtn = document.createElement("button");
   noneBtn.type = "button";
   noneBtn.className = "icon-pick-btn";
@@ -513,9 +699,7 @@ function buildIconPicker(containerEl, activeIcon, onSelect) {
     btn.setAttribute("aria-label", item.label);
 
     const svg = window.createTokenIconSvg(item.id, "icon-pick-svg");
-    if (svg) {
-      btn.appendChild(svg);
-    }
+    if (svg) btn.appendChild(svg);
     btn.addEventListener("click", () => onSelect(item.id));
     containerEl.appendChild(btn);
   });
@@ -526,10 +710,209 @@ function renderCreateIconPicker() {
     selectedCreateIcon = iconId;
     if (iconId) {
       selectedCreateImage = null;
-      renderCreateImagePicker();
+      renderTokenImagePickers();
     }
     renderCreateIconPicker();
   });
+}
+
+/* --------------------------------------------------------------------------
+   Campagne salvate e Scenari salvati (Punto 4)
+   -------------------------------------------------------------------------- */
+
+async function refreshCampaigns() {
+  try {
+    const response = await fetch("/api/campaigns", { cache: "no-store" });
+    if (!response.ok) return;
+    currentCampaigns = await response.json();
+    renderCampaignsUi();
+  } catch (err) {
+    console.error("Impossibile caricare le campagne:", err);
+  }
+}
+
+function renderCampaignsUi() {
+  const list = currentCampaigns.campaigns || [];
+  const activeId = (currentState && currentState.active_campaign_id) || currentCampaigns.active_campaign_id;
+  const activeCamp = list.find((c) => c.id === activeId) || list[0] || null;
+
+  // Selettore rapido nella barra sinistra
+  quickCampaignSelectEl.innerHTML = "";
+  list.forEach((camp) => {
+    const opt = document.createElement("option");
+    opt.value = camp.id;
+    opt.textContent = camp.name;
+    quickCampaignSelectEl.appendChild(opt);
+  });
+  if (activeCamp) {
+    quickCampaignSelectEl.value = activeCamp.id;
+    campaignFolderHintEl.textContent = `assets/*/${activeCamp.id}/`;
+    scenariosCampaignNameEl.textContent = activeCamp.name;
+  } else {
+    campaignFolderHintEl.textContent = "";
+    scenariosCampaignNameEl.textContent = "—";
+  }
+
+  // Elenco Campagne nella scheda Campagne e Scenari
+  campaignListEl.innerHTML = "";
+  list.forEach((camp) => {
+    const row = document.createElement("div");
+    row.className = "token-row";
+    row.classList.toggle("is-selected", activeCamp && camp.id === activeCamp.id);
+
+    const info = document.createElement("div");
+    info.className = "token-row-text";
+    info.innerHTML = `
+      <span class="token-row-name">${camp.name}</span>
+      <span class="item-meta-line">Cartella: <code>${camp.id}</code> &middot; Paura: ${camp.fear_count} &middot; Token: ${camp.token_count} &middot; Scenari: ${camp.scenarios.length}</span>
+    `;
+
+    const actions = document.createElement("div");
+    actions.className = "token-row-actions";
+
+    if (!activeCamp || camp.id !== activeCamp.id) {
+      const selBtn = document.createElement("button");
+      selBtn.type = "button";
+      selBtn.className = "btn btn-sm btn-primary";
+      selBtn.textContent = "Apri";
+      selBtn.addEventListener("click", () => selectCampaignById(camp.id));
+      actions.appendChild(selBtn);
+    } else {
+      const badge = document.createElement("span");
+      badge.className = "status-pill status-online";
+      badge.textContent = "Attiva";
+      actions.appendChild(badge);
+    }
+
+    if (list.length > 1) {
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn btn-sm btn-danger-ghost";
+      delBtn.textContent = "Elimina";
+      delBtn.addEventListener("click", async () => {
+        if (!window.confirm(`Eliminare la campagna "${camp.name}" e i suoi scenari salvati?`)) return;
+        const res = await sendApi(`/api/campaigns/${encodeURIComponent(camp.id)}`, "DELETE");
+        if (res.ok) {
+          const data = await res.json();
+          if (data.campaigns) {
+            currentCampaigns = data.campaigns;
+            renderCampaignsUi();
+          }
+        }
+      });
+      actions.appendChild(delBtn);
+    }
+
+    row.append(info, actions);
+    campaignListEl.appendChild(row);
+  });
+
+  // Elenco Scenari della campagna attiva
+  scenarioListEl.innerHTML = "";
+  const scenarios = activeCamp ? activeCamp.scenarios || [] : [];
+  if (scenarios.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "empty-hint";
+    empty.textContent = "Nessuno scenario salvato in questa campagna. Prepara una mappa o uno sfondo e salvalo qui sopra.";
+    scenarioListEl.appendChild(empty);
+    return;
+  }
+
+  scenarios.forEach((sc) => {
+    const row = document.createElement("div");
+    row.className = "token-row";
+
+    const info = document.createElement("div");
+    info.className = "token-row-text";
+    const sceneDetail =
+      sc.mode === "combat"
+        ? `Mappa: ${sc.combat_map || "neutra"} · Token: ${sc.token_count} · Oggetti: ${sc.prop_count} · Maschere: ${sc.mask_count}`
+        : sc.mode === "narrative"
+          ? `Narrativa · Sfondo: ${sc.background || "neutro"}`
+          : "Solo Paura";
+    info.innerHTML = `
+      <span class="token-row-name">${sc.name}</span>
+      <span class="item-meta-line">${sceneDetail}</span>
+    `;
+
+    const actions = document.createElement("div");
+    actions.className = "token-row-actions";
+
+    const loadBtn = document.createElement("button");
+    loadBtn.type = "button";
+    loadBtn.className = "btn btn-sm btn-primary";
+    loadBtn.textContent = "Carica";
+    loadBtn.addEventListener("click", async () => {
+      const res = await sendApi(
+        `/api/campaigns/${encodeURIComponent(activeCamp.id)}/scenarios/${encodeURIComponent(sc.id)}/load`,
+        "POST",
+        { keep_pcs: scenarioKeepPcsToggleEl.checked },
+      );
+      if (res.ok) {
+        const data = await res.json();
+        if (data.campaigns) {
+          currentCampaigns = data.campaigns;
+          renderCampaignsUi();
+        }
+      }
+    });
+
+    const overwriteBtn = document.createElement("button");
+    overwriteBtn.type = "button";
+    overwriteBtn.className = "btn btn-sm btn-secondary";
+    overwriteBtn.textContent = "Aggiorna";
+    overwriteBtn.title = "Sovrascrive questo scenario con la scena attuale";
+    overwriteBtn.addEventListener("click", async () => {
+      const res = await sendApi(
+        `/api/campaigns/${encodeURIComponent(activeCamp.id)}/scenarios`,
+        "POST",
+        { name: sc.name, overwrite_id: sc.id },
+      );
+      if (res.ok) {
+        const data = await res.json();
+        if (data.campaigns) {
+          currentCampaigns = data.campaigns;
+          renderCampaignsUi();
+        }
+      }
+    });
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "btn btn-sm btn-danger-ghost";
+    delBtn.textContent = "Elimina";
+    delBtn.addEventListener("click", async () => {
+      const res = await sendApi(
+        `/api/campaigns/${encodeURIComponent(activeCamp.id)}/scenarios/${encodeURIComponent(sc.id)}`,
+        "DELETE",
+      );
+      if (res.ok) {
+        const data = await res.json();
+        if (data.campaigns) {
+          currentCampaigns = data.campaigns;
+          renderCampaignsUi();
+        }
+      }
+    });
+
+    actions.append(loadBtn, overwriteBtn, delBtn);
+    row.append(info, actions);
+    scenarioListEl.appendChild(row);
+  });
+}
+
+async function selectCampaignById(campaignId) {
+  selectedTokenId = null;
+  selectedPropId = null;
+  const res = await sendApi(`/api/campaigns/${encodeURIComponent(campaignId)}/select`, "POST");
+  if (res.ok) {
+    const data = await res.json();
+    if (data.campaigns) {
+      currentCampaigns = data.campaigns;
+      renderCampaignsUi();
+    }
+    refreshAssets(true);
+  }
 }
 
 /* --------------------------------------------------------------------------
@@ -539,9 +922,7 @@ function renderCreateIconPicker() {
 function drawRulerSvg(svgEl, frameEl, ruler, compact = false) {
   const width = frameEl.clientWidth;
   const height = frameEl.clientHeight;
-  if (width <= 0 || height <= 0) {
-    return;
-  }
+  if (width <= 0 || height <= 0) return;
 
   svgEl.setAttribute("viewBox", `0 0 ${width} ${height}`);
   svgEl.innerHTML = "";
@@ -614,6 +995,276 @@ function renderGmRuler(ruler) {
 }
 
 /* --------------------------------------------------------------------------
+   Rendering Ostacoli e Oggetti interagibili (MapProp) sulla mappa GM
+   -------------------------------------------------------------------------- */
+
+function buildPropElement(prop, interactive) {
+  const el = document.createElement("div");
+  el.className = `map-prop kind-${prop.kind}`;
+  if (prop.active) el.classList.add("is-active-state");
+  el.dataset.propId = prop.id;
+  el.style.left = `${prop.x * 100}%`;
+  el.style.top = `${prop.y * 100}%`;
+  const { wPct, hPct } = getPropSizePercent(prop, currentState);
+  el.style.width = `${wPct}%`;
+  el.style.height = `${hPct}%`;
+  el.style.setProperty("--prop-color", prop.color);
+  el.style.setProperty("--prop-rot", `${prop.rotation || 0}deg`);
+
+  if (interactive) {
+    el.classList.toggle("is-selected", prop.id === selectedPropId);
+    el.classList.toggle("is-hidden-gm", !prop.visible);
+  }
+
+  const body = document.createElement("div");
+  body.className = `prop-body shape-${prop.shape || "rect"}`;
+  body.style.setProperty("--prop-ink", window.getTokenInkColor(prop.color));
+
+  if (prop.image) {
+    const img = document.createElement("img");
+    img.src = window.buildAssetUrl("props", prop.image);
+    img.alt = prop.name;
+    img.draggable = false;
+    body.appendChild(img);
+  } else {
+    const svg = window.createPropIconSvg(prop.kind);
+    if (svg) body.appendChild(svg);
+  }
+  el.appendChild(body);
+
+  if (interactive && !prop.visible) {
+    const hiddenBadge = document.createElement("span");
+    hiddenBadge.className = "token-hidden-badge";
+    hiddenBadge.textContent = "Nascosto";
+    el.appendChild(hiddenBadge);
+  }
+
+  const stateText = window.getPropStateText(prop);
+  if (interactive || prop.category === "interactive" || stateText) {
+    const labelWrap = document.createElement("div");
+    labelWrap.className = "prop-label-wrap";
+
+    const nameTag = document.createElement("span");
+    nameTag.className = "prop-name-tag";
+    nameTag.textContent = prop.name;
+    labelWrap.appendChild(nameTag);
+
+    if (stateText) {
+      const stateTag = document.createElement("span");
+      stateTag.className = "prop-state-tag";
+      stateTag.textContent = stateText;
+      labelWrap.appendChild(stateTag);
+    }
+    el.appendChild(labelWrap);
+  }
+
+  if (interactive) {
+    attachPropDragHandlers(el, prop.id);
+  }
+
+  return el;
+}
+
+function attachPropDragHandlers(el, propId) {
+  el.addEventListener("pointerdown", (event) => {
+    if (rulerToolActive || maskToolActive || lockPropsToggleEl.checked) {
+      return;
+    }
+    event.stopPropagation();
+    event.preventDefault();
+
+    selectedPropId = propId;
+    selectedTokenId = null;
+    highlightSelections();
+    renderTokenEditor();
+    renderPropEditor();
+    activateCombatSubtab("props");
+
+    el.setPointerCapture(event.pointerId);
+    el.classList.add("is-dragging");
+
+    draggingProp = {
+      propId,
+      el,
+      startX: event.clientX,
+      startY: event.clientY,
+      moved: false,
+      lastSentAt: 0,
+      lastX: null,
+      lastY: null,
+    };
+  });
+
+  el.addEventListener("pointermove", (event) => {
+    if (!draggingProp || draggingProp.propId !== propId) return;
+
+    const dx = Math.abs(event.clientX - draggingProp.startX);
+    const dy = Math.abs(event.clientY - draggingProp.startY);
+    if (dx > 3 || dy > 3) draggingProp.moved = true;
+
+    const rect = gmMapFrameEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const normX = clamp01((event.clientX - rect.left) / rect.width);
+    const normY = clamp01((event.clientY - rect.top) / rect.height);
+    draggingProp.lastX = normX;
+    draggingProp.lastY = normY;
+
+    el.style.left = `${normX * 100}%`;
+    el.style.top = `${normY * 100}%`;
+
+    const now = performance.now();
+    if (draggingProp.moved && now - draggingProp.lastSentAt > 33) {
+      draggingProp.lastSentAt = now;
+      streamPropMove(propId, normX, normY, false);
+    }
+  });
+
+  const finishDrag = () => {
+    if (!draggingProp || draggingProp.propId !== propId) return;
+    const { moved, lastX, lastY } = draggingProp;
+    el.classList.remove("is-dragging");
+    draggingProp = null;
+
+    if (moved && lastX !== null && lastY !== null) {
+      streamPropMove(propId, lastX, lastY, true);
+    }
+  };
+
+  el.addEventListener("pointerup", finishDrag);
+  el.addEventListener("pointercancel", finishDrag);
+}
+
+function renderPropEditor() {
+  const prop = getSelectedProp();
+  const hasProp = prop !== null;
+
+  propEditorEmptyEl.classList.toggle("is-hidden", hasProp);
+  propEditorBodyEl.classList.toggle("is-hidden", !hasProp);
+  propEditorDeselectBtnEl.classList.toggle("is-hidden", !hasProp);
+
+  if (!prop) return;
+
+  if (document.activeElement !== editPropNameEl) {
+    editPropNameEl.value = prop.name;
+  }
+  editPropShapeEl.value = prop.shape || "rect";
+  editPropColorEl.value = prop.color;
+  editPropWidthEl.value = String(prop.width_ft);
+  editPropHeightEl.value = String(prop.height_ft);
+  editPropRotationEl.value = String(prop.rotation || 0);
+  editPropWValEl.textContent = String(prop.width_ft);
+  editPropHValEl.textContent = String(prop.height_ft);
+  editPropRotValEl.textContent = `${Math.round(prop.rotation || 0)}°`;
+
+  if (document.activeElement !== editPropStateLabelEl) {
+    editPropStateLabelEl.value = prop.state_label || "";
+  }
+
+  const preset = window.getPropPreset(prop.kind);
+  const currentLabel = window.getPropStateText(prop) || (prop.active ? "Attivo" : "Normale");
+  const nextLabel = prop.active ? preset.inactiveLabel || "Ripristina" : preset.activeLabel || "Attiva";
+  editPropToggleActiveBtnEl.textContent = `${currentLabel} → ${nextLabel}`;
+
+  renderPropImagePickers();
+}
+
+function renderPropList(props) {
+  propCountEl.textContent = String(props.length);
+  subtabPropCountEl.textContent = String(props.length);
+  propListEl.innerHTML = "";
+
+  if (props.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "empty-hint";
+    empty.textContent = "Nessun ostacolo o oggetto sulla mappa. Aggiungi porte, muri, trappole o forzieri qui a fianco.";
+    propListEl.appendChild(empty);
+    return;
+  }
+
+  props.forEach((prop) => {
+    const row = document.createElement("div");
+    row.className = "token-row";
+    row.dataset.propId = prop.id;
+    row.classList.toggle("is-selected", prop.id === selectedPropId);
+
+    const info = document.createElement("div");
+    info.className = "token-row-info";
+
+    const swatch = document.createElement("span");
+    swatch.className = "token-swatch";
+    swatch.style.background = prop.color;
+    if (prop.image) {
+      swatch.classList.add("token-swatch-img");
+      const thumb = document.createElement("img");
+      thumb.src = window.buildAssetUrl("props", prop.image);
+      thumb.alt = "";
+      thumb.loading = "lazy";
+      swatch.appendChild(thumb);
+    } else {
+      swatch.classList.add("token-swatch-icon");
+      swatch.style.color = window.getTokenInkColor(prop.color);
+      const miniSvg = window.createPropIconSvg(prop.kind, "token-mini-svg");
+      if (miniSvg) swatch.appendChild(miniSvg);
+    }
+
+    const textCol = document.createElement("div");
+    textCol.className = "token-row-text";
+    const stateText = window.getPropStateText(prop);
+    textCol.innerHTML = `
+      <span class="token-row-name">${prop.name}</span>
+      <span class="item-meta-line">${prop.width_ft}×${prop.height_ft} ft${stateText ? ` · ${stateText}` : ""}</span>
+    `;
+    info.append(swatch, textCol);
+
+    const actions = document.createElement("div");
+    actions.className = "token-row-actions";
+
+    const toggleBtn = document.createElement("button");
+    toggleBtn.type = "button";
+    toggleBtn.className = prop.active ? "btn btn-sm btn-primary" : "btn btn-sm btn-secondary";
+    toggleBtn.textContent = stateText || (prop.active ? "Attivo" : "Stato");
+    toggleBtn.title = "Alterna lo stato interattivo (es. Aperta/Chiusa, Armata/Scattata)";
+    toggleBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      sendApi(`/api/props/${encodeURIComponent(prop.id)}`, "PATCH", { active: !prop.active });
+    });
+
+    const visBtn = document.createElement("button");
+    visBtn.type = "button";
+    visBtn.className = prop.visible ? "btn btn-sm btn-secondary" : "btn btn-sm btn-vis-hidden";
+    visBtn.textContent = prop.visible ? "Visibile" : "Nascosto";
+    visBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      sendApi(`/api/props/${encodeURIComponent(prop.id)}`, "PATCH", { visible: !prop.visible });
+    });
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "btn btn-sm btn-danger-ghost";
+    delBtn.textContent = "Elimina";
+    delBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (selectedPropId === prop.id) selectedPropId = null;
+      sendApi(`/api/props/${encodeURIComponent(prop.id)}`, "DELETE");
+    });
+
+    actions.append(toggleBtn, visBtn, delBtn);
+    row.append(info, actions);
+
+    row.addEventListener("click", () => {
+      selectedPropId = selectedPropId === prop.id ? null : prop.id;
+      selectedTokenId = null;
+      highlightSelections();
+      renderTokenEditor();
+      renderPropEditor();
+    });
+
+    propListEl.appendChild(row);
+  });
+}
+
+/* --------------------------------------------------------------------------
    Rendering Token sulla mappa del Master, nell'editor e nell'elenco
    -------------------------------------------------------------------------- */
 
@@ -637,15 +1288,13 @@ function buildTokenElement(token, interactive) {
 
   if (token.image) {
     const img = document.createElement("img");
-    img.src = `/assets/tokens/${encodeURIComponent(token.image)}`;
+    img.src = window.buildAssetUrl("tokens", token.image);
     img.alt = token.name;
     img.draggable = false;
     disc.appendChild(img);
   } else if (token.icon) {
     const iconSvg = window.createTokenIconSvg(token.icon);
-    if (iconSvg) {
-      disc.appendChild(iconSvg);
-    }
+    if (iconSvg) disc.appendChild(iconSvg);
   } else {
     const initials = document.createElement("span");
     initials.className = "token-initials";
@@ -693,22 +1342,22 @@ function buildTokenElement(token, interactive) {
 
 function attachTokenDragHandlers(el, tokenId) {
   el.addEventListener("pointerdown", (event) => {
-    // Se il righello è attivo, lascia che il pointerdown raggiunga la mappa per misurare dal token
-    if (rulerToolActive) {
-      return;
-    }
+    if (rulerToolActive || maskToolActive) return;
 
     event.stopPropagation();
     event.preventDefault();
 
     selectedTokenId = tokenId;
-    highlightSelectedToken();
+    selectedPropId = null;
+    highlightSelections();
     renderTokenEditor();
+    renderPropEditor();
+    activateCombatSubtab("tokens");
 
     el.setPointerCapture(event.pointerId);
     el.classList.add("is-dragging");
 
-    draggingState = {
+    draggingToken = {
       tokenId,
       el,
       startX: event.clientX,
@@ -721,47 +1370,37 @@ function attachTokenDragHandlers(el, tokenId) {
   });
 
   el.addEventListener("pointermove", (event) => {
-    if (!draggingState || draggingState.tokenId !== tokenId) {
-      return;
-    }
+    if (!draggingToken || draggingToken.tokenId !== tokenId) return;
 
-    const dx = Math.abs(event.clientX - draggingState.startX);
-    const dy = Math.abs(event.clientY - draggingState.startY);
-    if (dx > 3 || dy > 3) {
-      draggingState.moved = true;
-    }
+    const dx = Math.abs(event.clientX - draggingToken.startX);
+    const dy = Math.abs(event.clientY - draggingToken.startY);
+    if (dx > 3 || dy > 3) draggingToken.moved = true;
 
     const rect = gmMapFrameEl.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) {
-      return;
-    }
+    if (rect.width <= 0 || rect.height <= 0) return;
 
     const normX = clamp01((event.clientX - rect.left) / rect.width);
     const normY = clamp01((event.clientY - rect.top) / rect.height);
-    draggingState.lastX = normX;
-    draggingState.lastY = normY;
+    draggingToken.lastX = normX;
+    draggingToken.lastY = normY;
 
     el.style.left = `${normX * 100}%`;
     el.style.top = `${normY * 100}%`;
 
     const now = performance.now();
-    if (draggingState.moved && now - draggingState.lastSentAt > 33) {
-      draggingState.lastSentAt = now;
-      // Streaming diretto su WebSocket (~30 Hz) senza scrittura su disco
+    if (draggingToken.moved && now - draggingToken.lastSentAt > 33) {
+      draggingToken.lastSentAt = now;
       streamTokenMove(tokenId, normX, normY, false);
     }
   });
 
   const finishDrag = () => {
-    if (!draggingState || draggingState.tokenId !== tokenId) {
-      return;
-    }
-    const { moved, lastX, lastY } = draggingState;
+    if (!draggingToken || draggingToken.tokenId !== tokenId) return;
+    const { moved, lastX, lastY } = draggingToken;
     el.classList.remove("is-dragging");
-    draggingState = null;
+    draggingToken = null;
 
     if (moved && lastX !== null && lastY !== null) {
-      // Al rilascio salva atomicamente la posizione finale su JSON
       streamTokenMove(tokenId, lastX, lastY, true);
     }
   };
@@ -770,18 +1409,21 @@ function attachTokenDragHandlers(el, tokenId) {
   el.addEventListener("pointercancel", finishDrag);
 }
 
-function highlightSelectedToken() {
+function highlightSelections() {
   gmTokenLayerEl.querySelectorAll(".map-token").forEach((node) => {
     node.classList.toggle("is-selected", node.dataset.tokenId === selectedTokenId);
   });
   tokenListEl.querySelectorAll(".token-row").forEach((node) => {
     node.classList.toggle("is-selected", node.dataset.tokenId === selectedTokenId);
   });
+  gmPropLayerEl.querySelectorAll(".map-prop").forEach((node) => {
+    node.classList.toggle("is-selected", node.dataset.propId === selectedPropId);
+  });
+  propListEl.querySelectorAll(".token-row").forEach((node) => {
+    node.classList.toggle("is-selected", node.dataset.propId === selectedPropId);
+  });
 }
 
-/**
- * Aggiorna il pannello di modifica del token selezionato (dimensione, status, dettagli).
- */
 function renderTokenEditor() {
   const token = getSelectedToken();
   const hasToken = token !== null;
@@ -790,18 +1432,15 @@ function renderTokenEditor() {
   tokenEditorBodyEl.classList.toggle("is-hidden", !hasToken);
   editorDeselectBtnEl.classList.toggle("is-hidden", !hasToken);
 
-  if (!token) {
-    return;
-  }
+  if (!token) return;
 
   if (document.activeElement !== editTokenNameEl) {
     editTokenNameEl.value = token.name;
   }
   editTokenKindEl.value = token.kind;
   editTokenColorEl.value = token.color;
-  renderEditImagePicker(token);
+  renderTokenImagePickers();
 
-  // Aggiorna griglia icone/disegni per il token selezionato
   buildIconPicker(editTokenIconPickerEl, token.image ? null : token.icon, (iconId) => {
     if (iconId) {
       sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", {
@@ -824,7 +1463,6 @@ function renderTokenEditor() {
     btn.classList.toggle("is-active", Math.abs(presetFt - diameterFt) < 0.25);
   });
 
-  // Renderizza chip degli status attivi con pulsante rimozione rapida
   const statuses = token.statuses || [];
   editActiveStatusesEl.innerHTML = "";
   if (statuses.length === 0) {
@@ -855,46 +1493,15 @@ function renderTokenEditor() {
     });
   }
 
-  // Evidenzia i preset status già attivi sul token
   const lowerSet = new Set(statuses.map((s) => s.toLowerCase()));
   statusPresetButtons.forEach((btn) => {
     btn.classList.toggle("is-active", lowerSet.has(btn.dataset.status.toLowerCase()));
   });
 }
 
-function renderGmCombatBoard(state) {
-  if (state.combat_map) {
-    const src = `/assets/maps/${encodeURIComponent(state.combat_map)}`;
-    gmMapFrameEl.classList.remove("map-frame-neutral");
-    gmMapImageEl.classList.remove("is-hidden");
-    if (gmMapImageEl.getAttribute("src") !== src) {
-      gmMapImageEl.src = src;
-    } else if (gmMapImageEl.naturalWidth > 0 && gmMapImageEl.naturalHeight > 0) {
-      gmMapRatio = gmMapImageEl.naturalWidth / gmMapImageEl.naturalHeight;
-    }
-  } else {
-    gmMapFrameEl.classList.add("map-frame-neutral");
-    gmMapImageEl.classList.add("is-hidden");
-    gmMapImageEl.removeAttribute("src");
-    gmMapRatio = DEFAULT_MAP_RATIO;
-  }
-
-  fitFrameToContainer(gmMapStageEl, gmMapFrameEl, gmMapRatio);
-
-  if (!draggingState) {
-    gmTokenLayerEl.innerHTML = "";
-    (state.tokens || []).forEach((token) => {
-      gmTokenLayerEl.appendChild(buildTokenElement(token, true));
-    });
-  }
-
-  if (!measuringState) {
-    renderGmRuler(state.ruler || null);
-  }
-}
-
 function renderTokenList(tokens) {
   tokenCountEl.textContent = String(tokens.length);
+  subtabTokenCountEl.textContent = String(tokens.length);
   tokenListEl.innerHTML = "";
 
   if (tokens.length === 0) {
@@ -920,7 +1527,7 @@ function renderTokenList(tokens) {
     if (token.image) {
       swatch.classList.add("token-swatch-img");
       const thumb = document.createElement("img");
-      thumb.src = `/assets/tokens/${encodeURIComponent(token.image)}`;
+      thumb.src = window.buildAssetUrl("tokens", token.image);
       thumb.alt = "";
       thumb.loading = "lazy";
       swatch.appendChild(thumb);
@@ -928,9 +1535,7 @@ function renderTokenList(tokens) {
       swatch.classList.add("token-swatch-icon");
       swatch.style.color = window.getTokenInkColor(token.color);
       const miniSvg = window.createTokenIconSvg(token.icon, "token-mini-svg");
-      if (miniSvg) {
-        swatch.appendChild(miniSvg);
-      }
+      if (miniSvg) swatch.appendChild(miniSvg);
     }
 
     const textCol = document.createElement("div");
@@ -984,9 +1589,7 @@ function renderTokenList(tokens) {
     delBtn.textContent = "Elimina";
     delBtn.addEventListener("click", (event) => {
       event.stopPropagation();
-      if (selectedTokenId === token.id) {
-        selectedTokenId = null;
-      }
+      if (selectedTokenId === token.id) selectedTokenId = null;
       sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "DELETE");
     });
 
@@ -995,8 +1598,10 @@ function renderTokenList(tokens) {
 
     row.addEventListener("click", () => {
       selectedTokenId = selectedTokenId === token.id ? null : token.id;
-      highlightSelectedToken();
+      selectedPropId = null;
+      highlightSelections();
       renderTokenEditor();
+      renderPropEditor();
     });
 
     tokenListEl.appendChild(row);
@@ -1004,15 +1609,127 @@ function renderTokenList(tokens) {
 }
 
 /* --------------------------------------------------------------------------
-   Rendering Anteprima Live Giocatori e Stato Generale
+   Rendering Aree Mascherate (MapMask) su GM e Lista
    -------------------------------------------------------------------------- */
+
+function renderGmMasks(masks) {
+  gmMaskLayerEl.innerHTML = "";
+  masks.forEach((mask) => {
+    const el = document.createElement("div");
+    el.className = "map-mask";
+    el.classList.toggle("is-revealed", mask.revealed);
+    el.style.left = `${mask.x * 100}%`;
+    el.style.top = `${mask.y * 100}%`;
+    el.style.width = `${mask.w * 100}%`;
+    el.style.height = `${mask.h * 100}%`;
+
+    const badge = document.createElement("span");
+    badge.className = "mask-gm-badge";
+    badge.textContent = `${mask.revealed ? "Rivelata" : "Coperto"} · ${mask.name}`;
+    el.appendChild(badge);
+    gmMaskLayerEl.appendChild(el);
+  });
+}
+
+function renderMaskList(masks) {
+  maskCountEl.textContent = String(masks.length);
+  subtabMaskCountEl.textContent = String(masks.length);
+  maskListEl.innerHTML = "";
+
+  if (masks.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "empty-hint";
+    empty.textContent = "Nessuna area mascherata. Clicca 'Maschera area' sopra la mappa e trascina un rettangolo sulla stanza da coprire.";
+    maskListEl.appendChild(empty);
+    return;
+  }
+
+  masks.forEach((mask) => {
+    const row = document.createElement("div");
+    row.className = "token-row";
+
+    const info = document.createElement("div");
+    info.className = "token-row-text";
+    info.innerHTML = `
+      <span class="token-row-name">${mask.name}</span>
+      <span class="item-meta-line">${mask.revealed ? "Visibile ai giocatori" : "Completamente oscurata ai giocatori"}</span>
+    `;
+
+    const actions = document.createElement("div");
+    actions.className = "token-row-actions";
+
+    const toggleBtn = document.createElement("button");
+    toggleBtn.type = "button";
+    toggleBtn.className = mask.revealed ? "btn btn-sm btn-secondary" : "btn btn-sm btn-primary";
+    toggleBtn.textContent = mask.revealed ? "Copri di nuovo" : "Rivela ai giocatori";
+    toggleBtn.addEventListener("click", () => {
+      sendApi(`/api/masks/${encodeURIComponent(mask.id)}`, "PATCH", {
+        revealed: !mask.revealed,
+      });
+    });
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "btn btn-sm btn-danger-ghost";
+    delBtn.textContent = "Elimina";
+    delBtn.addEventListener("click", () => {
+      sendApi(`/api/masks/${encodeURIComponent(mask.id)}`, "DELETE");
+    });
+
+    actions.append(toggleBtn, delBtn);
+    row.append(info, actions);
+    maskListEl.appendChild(row);
+  });
+}
+
+/* --------------------------------------------------------------------------
+   Rendering Mappa GM, Anteprima Live Giocatori e Stato Generale
+   -------------------------------------------------------------------------- */
+
+function renderGmCombatBoard(state) {
+  if (state.combat_map) {
+    const src = window.buildAssetUrl("maps", state.combat_map);
+    gmMapFrameEl.classList.remove("map-frame-neutral");
+    gmMapImageEl.classList.remove("is-hidden");
+    if (gmMapImageEl.getAttribute("src") !== src) {
+      gmMapImageEl.src = src;
+    } else if (gmMapImageEl.naturalWidth > 0 && gmMapImageEl.naturalHeight > 0) {
+      gmMapRatio = gmMapImageEl.naturalWidth / gmMapImageEl.naturalHeight;
+    }
+  } else {
+    gmMapFrameEl.classList.add("map-frame-neutral");
+    gmMapImageEl.classList.add("is-hidden");
+    gmMapImageEl.removeAttribute("src");
+    gmMapRatio = DEFAULT_MAP_RATIO;
+  }
+
+  fitFrameToContainer(gmMapStageEl, gmMapFrameEl, gmMapRatio);
+
+  if (!draggingProp) {
+    gmPropLayerEl.innerHTML = "";
+    (state.props || []).forEach((prop) => {
+      gmPropLayerEl.appendChild(buildPropElement(prop, true));
+    });
+  }
+
+  if (!draggingToken) {
+    gmTokenLayerEl.innerHTML = "";
+    (state.tokens || []).forEach((token) => {
+      gmTokenLayerEl.appendChild(buildTokenElement(token, true));
+    });
+  }
+
+  renderGmMasks(state.masks || []);
+
+  if (!measuringState) {
+    renderGmRuler(state.ruler || null);
+  }
+}
 
 function renderPreviewPips(count, showPips) {
   previewFearPipsEl.innerHTML = "";
   previewFearPipsEl.classList.toggle("is-hidden", !showPips || count <= 0);
-  if (!showPips || count <= 0) {
-    return;
-  }
+  if (!showPips || count <= 0) return;
 
   const visibleCount = Math.min(count, MAX_VISIBLE_PIPS);
   for (let i = 0; i < visibleCount; i += 1) {
@@ -1048,7 +1765,7 @@ function renderPlayerPreview(state) {
 
   if (state.mode === "narrative") {
     if (state.background) {
-      const src = `/assets/backgrounds/${encodeURIComponent(state.background)}`;
+      const src = window.buildAssetUrl("backgrounds", state.background);
       if (previewBgImageEl.getAttribute("src") !== src) {
         previewBgImageEl.src = src;
       }
@@ -1060,10 +1777,9 @@ function renderPlayerPreview(state) {
     return;
   }
 
-  // Modalità combattimento nell'anteprima: mostra solo token e righello visibili ai giocatori
   previewMapFrameEl.classList.remove("is-hidden");
   if (state.combat_map) {
-    const src = `/assets/maps/${encodeURIComponent(state.combat_map)}`;
+    const src = window.buildAssetUrl("maps", state.combat_map);
     previewMapFrameEl.classList.remove("map-frame-neutral");
     previewMapImageEl.classList.remove("is-hidden");
     if (previewMapImageEl.getAttribute("src") !== src) {
@@ -1077,11 +1793,31 @@ function renderPlayerPreview(state) {
 
   fitFrameToContainer(previewStageEl, previewMapFrameEl, gmMapRatio);
 
+  previewPropLayerEl.innerHTML = "";
+  (state.props || [])
+    .filter((prop) => prop.visible)
+    .forEach((prop) => {
+      previewPropLayerEl.appendChild(buildPropElement(prop, false));
+    });
+
   previewTokenLayerEl.innerHTML = "";
   (state.tokens || [])
     .filter((token) => token.visible)
     .forEach((token) => {
       previewTokenLayerEl.appendChild(buildTokenElement(token, false));
+    });
+
+  previewMaskLayerEl.innerHTML = "";
+  (state.masks || [])
+    .filter((mask) => !mask.revealed)
+    .forEach((mask) => {
+      const el = document.createElement("div");
+      el.className = "map-mask";
+      el.style.left = `${mask.x * 100}%`;
+      el.style.top = `${mask.y * 100}%`;
+      el.style.width = `${mask.w * 100}%`;
+      el.style.height = `${mask.h * 100}%`;
+      previewMaskLayerEl.appendChild(el);
     });
 
   if (state.ruler && state.ruler.visible_to_players) {
@@ -1091,10 +1827,14 @@ function renderPlayerPreview(state) {
 }
 
 function renderState(state, meta) {
+  const prevCampaignId = currentState ? currentState.active_campaign_id : null;
   currentState = state;
 
   if (selectedTokenId && !(state.tokens || []).some((t) => t.id === selectedTokenId)) {
     selectedTokenId = null;
+  }
+  if (selectedPropId && !(state.props || []).some((p) => p.id === selectedPropId)) {
+    selectedPropId = null;
   }
 
   if (meta && typeof meta.display_clients === "number") {
@@ -1106,7 +1846,6 @@ function renderState(state, meta) {
     btn.classList.toggle("is-active", btn.dataset.mode === state.mode);
   });
 
-  // Controlli Paura
   const fear = state.fear;
   gmFearValueEl.textContent = String(fear.count);
   if (document.activeElement !== fearDirectInputEl) {
@@ -1119,7 +1858,6 @@ function renderState(state, meta) {
     btn.classList.toggle("is-active", btn.dataset.size === fear.size);
   });
 
-  // Controlli scala mappa
   if (document.activeElement !== mapScaleWidthInputEl) {
     mapScaleWidthInputEl.value = String(state.map_scale_width || 120);
   }
@@ -1130,14 +1868,60 @@ function renderState(state, meta) {
   renderGmCombatBoard(state);
   renderTokenList(state.tokens || []);
   renderTokenEditor();
+  renderPropList(state.props || []);
+  renderPropEditor();
+  renderMaskList(state.masks || []);
   renderPlayerPreview(state);
+
+  if (state.active_campaign_id !== prevCampaignId) {
+    refreshCampaigns();
+  } else {
+    renderCampaignsUi();
+  }
 }
 
 /* --------------------------------------------------------------------------
-   Eventi barra superiore, apertura Finestra Giocatori e controlli Paura
+   Navigazione schede e barra superiore
    -------------------------------------------------------------------------- */
 
-// Apre lo Schermo Giocatori in una finestra dedicata pronta per il secondo monitor
+function activateWorkspaceTab(target) {
+  workspaceTabs.forEach((b) => b.classList.toggle("is-active", b.dataset.tab === target));
+  document.getElementById("tab-combat").classList.toggle("is-hidden", target !== "combat");
+  document.getElementById("tab-narrative").classList.toggle("is-hidden", target !== "narrative");
+  document.getElementById("tab-campaigns").classList.toggle("is-hidden", target !== "campaigns");
+  if (target === "combat") {
+    fitFrameToContainer(gmMapStageEl, gmMapFrameEl, gmMapRatio);
+    if (currentState) renderGmRuler(currentState.ruler || null);
+  } else if (target === "campaigns") {
+    refreshCampaigns();
+  }
+}
+
+function activateCombatSubtab(target) {
+  combatSubtabs.forEach((b) => b.classList.toggle("is-active", b.dataset.subtab === target));
+  document.getElementById("subtab-tokens").classList.toggle("is-hidden", target !== "tokens");
+  document.getElementById("subtab-props").classList.toggle("is-hidden", target !== "props");
+  document.getElementById("subtab-masks").classList.toggle("is-hidden", target !== "masks");
+}
+
+workspaceTabs.forEach((tabBtn) => {
+  tabBtn.addEventListener("click", () => activateWorkspaceTab(tabBtn.dataset.tab));
+});
+
+combatSubtabs.forEach((btn) => {
+  btn.addEventListener("click", () => activateCombatSubtab(btn.dataset.subtab));
+});
+
+document.getElementById("open-campaigns-tab-btn").addEventListener("click", () => {
+  activateWorkspaceTab("campaigns");
+});
+
+quickCampaignSelectEl.addEventListener("change", () => {
+  if (quickCampaignSelectEl.value) {
+    selectCampaignById(quickCampaignSelectEl.value);
+  }
+});
+
 document.getElementById("open-display-btn").addEventListener("click", () => {
   if (playerDisplayWindow && !playerDisplayWindow.closed) {
     playerDisplayWindow.focus();
@@ -1153,7 +1937,6 @@ document.getElementById("open-display-btn").addEventListener("click", () => {
   }
 });
 
-// Termina la sessione, chiude lo Schermo Giocatori e spegne il server locale
 function enterShutdownState() {
   isShuttingDown = true;
   if (assetsPollTimerId !== null) {
@@ -1174,74 +1957,63 @@ document.getElementById("shutdown-app-btn").addEventListener("click", async () =
   const confirmed = window.confirm(
     "Terminare la sessione e spegnere l'applicazione?\nLo stato corrente è già salvato.",
   );
-  if (!confirmed) {
-    return;
-  }
+  if (!confirmed) return;
 
   isShuttingDown = true;
   if (playerDisplayWindow && !playerDisplayWindow.closed) {
     playerDisplayWindow.close();
   }
-
   try {
     await sendApi("/api/shutdown", "POST");
   } catch (err) {
-    // Il server potrebbe chiudere la connessione subito dopo la risposta
+    // Il server chiude subito dopo la risposta
   }
   enterShutdownState();
 });
 
-workspaceTabs.forEach((tabBtn) => {
-  tabBtn.addEventListener("click", () => {
-    const target = tabBtn.dataset.tab;
-    workspaceTabs.forEach((b) => b.classList.toggle("is-active", b === tabBtn));
-    document.getElementById("tab-combat").classList.toggle("is-hidden", target !== "combat");
-    document.getElementById("tab-narrative").classList.toggle("is-hidden", target !== "narrative");
-    if (target === "combat") {
-      fitFrameToContainer(gmMapStageEl, gmMapFrameEl, gmMapRatio);
-      if (currentState) {
-        renderGmRuler(currentState.ruler || null);
-      }
-    }
+document.getElementById("refresh-assets-btn").addEventListener("click", () => refreshAssets(true));
+document.querySelectorAll(".refresh-token-assets-btn").forEach((btn) => {
+  btn.addEventListener("click", () => refreshAssets(true));
+});
+
+// Filtri sottocartelle asset
+mapSectionFilterEl.addEventListener("change", () => {
+  sectionFilters.maps = mapSectionFilterEl.value;
+  renderMapSelect();
+});
+
+[tokenSectionFilterCreateEl, tokenSectionFilterEditEl].forEach((sel) => {
+  sel.addEventListener("change", () => {
+    sectionFilters.tokens = sel.value;
+    tokenSectionFilterCreateEl.value = sel.value;
+    tokenSectionFilterEditEl.value = sel.value;
+    renderTokenImagePickers();
   });
 });
 
-document.getElementById("refresh-assets-btn").addEventListener("click", () => {
-  refreshAssets(true);
-});
-
-document.querySelectorAll(".refresh-token-assets-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    refreshAssets(true);
+[propSectionFilterCreateEl, propSectionFilterEditEl].forEach((sel) => {
+  sel.addEventListener("change", () => {
+    sectionFilters.props = sel.value;
+    propSectionFilterCreateEl.value = sel.value;
+    propSectionFilterEditEl.value = sel.value;
+    renderPropImagePickers();
   });
 });
 
 document.getElementById("show-narrative-btn").addEventListener("click", () => {
   sendApi("/api/mode", "PUT", { mode: "narrative" });
 });
-
 document.getElementById("show-combat-btn").addEventListener("click", () => {
   sendApi("/api/mode", "PUT", { mode: "combat" });
 });
-
 modeButtons.forEach((btn) => {
-  btn.addEventListener("click", () => {
-    sendApi("/api/mode", "PUT", { mode: btn.dataset.mode });
-  });
+  btn.addEventListener("click", () => sendApi("/api/mode", "PUT", { mode: btn.dataset.mode }));
 });
 
-document.getElementById("fear-minus-btn").addEventListener("click", () => {
-  sendApi("/api/fear/delta", "POST", { delta: -1 });
-});
-
-document.getElementById("fear-plus-btn").addEventListener("click", () => {
-  sendApi("/api/fear/delta", "POST", { delta: 1 });
-});
-
-document.getElementById("fear-reset-btn").addEventListener("click", () => {
-  sendApi("/api/fear", "PATCH", { count: 0 });
-});
-
+// Paura
+document.getElementById("fear-minus-btn").addEventListener("click", () => sendApi("/api/fear/delta", "POST", { delta: -1 }));
+document.getElementById("fear-plus-btn").addEventListener("click", () => sendApi("/api/fear/delta", "POST", { delta: 1 }));
+document.getElementById("fear-reset-btn").addEventListener("click", () => sendApi("/api/fear", "PATCH", { count: 0 }));
 document.getElementById("fear-set-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const parsed = Number.parseInt(fearDirectInputEl.value, 10);
@@ -1249,36 +2021,43 @@ document.getElementById("fear-set-form").addEventListener("submit", (event) => {
     sendApi("/api/fear", "PATCH", { count: Math.max(0, Math.min(99, parsed)) });
   }
 });
-
-fearVisibleToggleEl.addEventListener("change", () => {
-  sendApi("/api/fear", "PATCH", { visible: fearVisibleToggleEl.checked });
-});
-
-fearPipsToggleEl.addEventListener("change", () => {
-  sendApi("/api/fear", "PATCH", { show_pips: fearPipsToggleEl.checked });
-});
-
+fearVisibleToggleEl.addEventListener("change", () => sendApi("/api/fear", "PATCH", { visible: fearVisibleToggleEl.checked }));
+fearPipsToggleEl.addEventListener("change", () => sendApi("/api/fear", "PATCH", { show_pips: fearPipsToggleEl.checked }));
 sizeButtons.forEach((btn) => {
-  btn.addEventListener("click", () => {
-    sendApi("/api/fear", "PATCH", { size: btn.dataset.size });
-  });
+  btn.addEventListener("click", () => sendApi("/api/fear", "PATCH", { size: btn.dataset.size }));
 });
 
 /* --------------------------------------------------------------------------
-   Eventi Mappa e Strumento Misurazione Distanze (Righello)
+   Strumenti Mappa: Righello, Disegno Aree Mascherate e Blocco Oggetti
    -------------------------------------------------------------------------- */
 
-function setRulerToolActive(active) {
-  rulerToolActive = active;
-  rulerModeBtnEl.classList.toggle("is-active", active);
-  gmMapStageEl.classList.toggle("is-measuring", active);
-  mapHintTextEl.textContent = active
-    ? "Strumento Misura attivo: premi e trascina da un punto all'altro della mappa (ESC per pulire)."
-    : "Trascina i token sulla mappa o seleziona un token per modificarlo (dimensioni, status, posizione).";
+function updateMapToolModes(nextRuler, nextMask) {
+  rulerToolActive = nextRuler;
+  maskToolActive = nextMask;
+
+  rulerModeBtnEl.classList.toggle("is-active", rulerToolActive);
+  maskModeBtnEl.classList.toggle("is-active", maskToolActive);
+  gmMapStageEl.classList.toggle("is-measuring", rulerToolActive);
+  gmMapStageEl.classList.toggle("is-masking", maskToolActive);
+
+  if (rulerToolActive) {
+    mapHintTextEl.textContent = "Strumento Misura attivo: trascina da un punto all'altro della mappa (ESC per pulire).";
+  } else if (maskToolActive) {
+    mapHintTextEl.textContent = "Strumento Maschera attivo: premi e trascina un rettangolo sulla mappa per coprire un'area ai giocatori (ESC per uscire).";
+  } else {
+    mapHintTextEl.textContent = "Trascina token e oggetti sulla mappa, usa il righello per le distanze o disegna aree mascherate per coprire stanze segrete.";
+  }
 }
 
-rulerModeBtnEl.addEventListener("click", () => {
-  setRulerToolActive(!rulerToolActive);
+rulerModeBtnEl.addEventListener("click", () => updateMapToolModes(!rulerToolActive, false));
+maskModeBtnEl.addEventListener("click", () => {
+  const next = !maskToolActive;
+  updateMapToolModes(false, next);
+  if (next) activateCombatSubtab("masks");
+});
+
+lockPropsToggleEl.addEventListener("change", () => {
+  gmMapStageEl.classList.toggle("props-locked", lockPropsToggleEl.checked);
 });
 
 rulerClearBtnEl.addEventListener("click", () => {
@@ -1289,10 +2068,7 @@ rulerClearBtnEl.addEventListener("click", () => {
 
 rulerPublicToggleEl.addEventListener("change", () => {
   if (currentState && currentState.ruler) {
-    streamRulerMove({
-      ...currentState.ruler,
-      visible_to_players: rulerPublicToggleEl.checked,
-    });
+    streamRulerMove({ ...currentState.ruler, visible_to_players: rulerPublicToggleEl.checked });
   }
 });
 
@@ -1302,179 +2078,177 @@ mapScaleWidthInputEl.addEventListener("change", () => {
     sendApi("/api/map/scale", "PATCH", { map_scale_width: Math.min(5000, Math.max(5, val)) });
   }
 });
-
 mapScaleUnitSelectEl.addEventListener("change", () => {
   sendApi("/api/map/scale", "PATCH", { map_scale_unit: mapScaleUnitSelectEl.value });
 });
-
 mapSelectEl.addEventListener("change", () => {
   sendApi("/api/map", "PUT", { combat_map: mapSelectEl.value || null });
 });
 
-// Interazione del righello direttamente sulla cornice mappa (funziona anche partendo sopra un token)
+// Interazione pointer su cornice mappa: righello oppure disegno rettangolo maschera
 gmMapFrameEl.addEventListener("pointerdown", (event) => {
-  if (!rulerToolActive) {
-    return;
-  }
+  if (!rulerToolActive && !maskToolActive) return;
   event.preventDefault();
 
   const rect = gmMapFrameEl.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) {
-    return;
-  }
+  if (rect.width <= 0 || rect.height <= 0) return;
 
   const x1 = clamp01((event.clientX - rect.left) / rect.width);
   const y1 = clamp01((event.clientY - rect.top) / rect.height);
-
   gmMapFrameEl.setPointerCapture(event.pointerId);
-  measuringState = {
-    x1,
-    y1,
-    x2: x1,
-    y2: y1,
-    lastSentAt: 0,
-  };
-  renderGmRuler({
-    x1,
-    y1,
-    x2: x1,
-    y2: y1,
-    visible_to_players: rulerPublicToggleEl.checked,
-  });
+
+  if (rulerToolActive) {
+    measuringState = { x1, y1, x2: x1, y2: y1, lastSentAt: 0 };
+    renderGmRuler({ x1, y1, x2: x1, y2: y1, visible_to_players: rulerPublicToggleEl.checked });
+  } else if (maskToolActive) {
+    maskingDraft = { x1, y1, x2: x1, y2: y1 };
+    gmMaskDraftEl.classList.remove("is-hidden");
+    updateMaskDraftRect();
+  }
 });
+
+function updateMaskDraftRect() {
+  if (!maskingDraft) return;
+  const x = Math.min(maskingDraft.x1, maskingDraft.x2);
+  const y = Math.min(maskingDraft.y1, maskingDraft.y2);
+  const w = Math.abs(maskingDraft.x2 - maskingDraft.x1);
+  const h = Math.abs(maskingDraft.y2 - maskingDraft.y1);
+  gmMaskDraftEl.style.left = `${x * 100}%`;
+  gmMaskDraftEl.style.top = `${y * 100}%`;
+  gmMaskDraftEl.style.width = `${w * 100}%`;
+  gmMaskDraftEl.style.height = `${h * 100}%`;
+}
 
 gmMapFrameEl.addEventListener("pointermove", (event) => {
-  if (!measuringState) {
-    return;
-  }
+  if (!measuringState && !maskingDraft) return;
   const rect = gmMapFrameEl.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) {
-    return;
-  }
+  if (rect.width <= 0 || rect.height <= 0) return;
 
-  measuringState.x2 = clamp01((event.clientX - rect.left) / rect.width);
-  measuringState.y2 = clamp01((event.clientY - rect.top) / rect.height);
+  const nx = clamp01((event.clientX - rect.left) / rect.width);
+  const ny = clamp01((event.clientY - rect.top) / rect.height);
 
-  const rulerObj = {
-    x1: Number(measuringState.x1.toFixed(4)),
-    y1: Number(measuringState.y1.toFixed(4)),
-    x2: Number(measuringState.x2.toFixed(4)),
-    y2: Number(measuringState.y2.toFixed(4)),
-    visible_to_players: rulerPublicToggleEl.checked,
-  };
-  renderGmRuler(rulerObj);
+  if (measuringState) {
+    measuringState.x2 = nx;
+    measuringState.y2 = ny;
+    const rulerObj = {
+      x1: Number(measuringState.x1.toFixed(4)),
+      y1: Number(measuringState.y1.toFixed(4)),
+      x2: Number(measuringState.x2.toFixed(4)),
+      y2: Number(measuringState.y2.toFixed(4)),
+      visible_to_players: rulerPublicToggleEl.checked,
+    };
+    renderGmRuler(rulerObj);
 
-  const now = performance.now();
-  if (now - measuringState.lastSentAt > 33) {
-    measuringState.lastSentAt = now;
-    streamRulerMove(rulerObj);
+    const now = performance.now();
+    if (now - measuringState.lastSentAt > 33) {
+      measuringState.lastSentAt = now;
+      streamRulerMove(rulerObj);
+    }
+  } else if (maskingDraft) {
+    maskingDraft.x2 = nx;
+    maskingDraft.y2 = ny;
+    updateMaskDraftRect();
   }
 });
 
-function finishMeasuring() {
-  if (!measuringState) {
-    return;
-  }
-  const finalRuler = {
-    x1: Number(measuringState.x1.toFixed(4)),
-    y1: Number(measuringState.y1.toFixed(4)),
-    x2: Number(measuringState.x2.toFixed(4)),
-    y2: Number(measuringState.y2.toFixed(4)),
-    visible_to_players: rulerPublicToggleEl.checked,
-  };
-  measuringState = null;
+function finishMapPointerTool() {
+  if (measuringState) {
+    const finalRuler = {
+      x1: Number(measuringState.x1.toFixed(4)),
+      y1: Number(measuringState.y1.toFixed(4)),
+      x2: Number(measuringState.x2.toFixed(4)),
+      y2: Number(measuringState.y2.toFixed(4)),
+      visible_to_players: rulerPublicToggleEl.checked,
+    };
+    measuringState = null;
 
-  const movedEnough = Math.hypot(finalRuler.x2 - finalRuler.x1, finalRuler.y2 - finalRuler.y1) > 0.004;
-  if (movedEnough) {
-    renderGmRuler(finalRuler);
-    streamRulerMove(finalRuler);
-  } else {
-    renderGmRuler(null);
-    streamRulerMove(null);
+    if (Math.hypot(finalRuler.x2 - finalRuler.x1, finalRuler.y2 - finalRuler.y1) > 0.004) {
+      renderGmRuler(finalRuler);
+      streamRulerMove(finalRuler);
+    } else {
+      renderGmRuler(null);
+      streamRulerMove(null);
+    }
+  }
+
+  if (maskingDraft) {
+    const x = Math.min(maskingDraft.x1, maskingDraft.x2);
+    const y = Math.min(maskingDraft.y1, maskingDraft.y2);
+    const w = Math.abs(maskingDraft.x2 - maskingDraft.x1);
+    const h = Math.abs(maskingDraft.y2 - maskingDraft.y1);
+    maskingDraft = null;
+    gmMaskDraftEl.classList.add("is-hidden");
+
+    if (w >= 0.02 && h >= 0.02) {
+      const nextNum = ((currentState && currentState.masks) || []).length + 1;
+      const name = maskNextNameInputEl.value.trim() || `Area ${nextNum}`;
+      maskNextNameInputEl.value = "";
+      sendApi("/api/masks", "POST", {
+        name,
+        x: Number(x.toFixed(4)),
+        y: Number(y.toFixed(4)),
+        w: Number(w.toFixed(4)),
+        h: Number(h.toFixed(4)),
+        revealed: false,
+      });
+    }
   }
 }
 
-gmMapFrameEl.addEventListener("pointerup", finishMeasuring);
-gmMapFrameEl.addEventListener("pointercancel", finishMeasuring);
+gmMapFrameEl.addEventListener("pointerup", finishMapPointerTool);
+gmMapFrameEl.addEventListener("pointercancel", finishMapPointerTool);
 
-// Tasto ESC pulisce rapidamente la misura attiva (o esce dalla modalità righello)
 window.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape") {
-    return;
-  }
+  if (event.key !== "Escape") return;
   if (currentState && currentState.ruler) {
-    sendApi("/api/ruler", "PUT", { ruler: null });
-  } else if (rulerToolActive) {
-    setRulerToolActive(false);
+    streamRulerMove(null);
+  } else if (rulerToolActive || maskToolActive) {
+    updateMapToolModes(false, false);
   }
 });
 
-// Clic sulla mappa per spostare rapidamente il token selezionato (solo se righello non attivo)
+// Clic sulla mappa per spostare rapidamente il token selezionato
 gmMapFrameEl.addEventListener("click", (event) => {
-  if (rulerToolActive || !selectedTokenId || draggingState) {
-    return;
-  }
-  if (event.target.closest(".map-token")) {
-    return;
-  }
+  if (rulerToolActive || maskToolActive || !selectedTokenId || draggingToken || draggingProp) return;
+  if (event.target.closest(".map-token") || event.target.closest(".map-prop")) return;
+
   const rect = gmMapFrameEl.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) {
-    return;
-  }
+  if (rect.width <= 0 || rect.height <= 0) return;
+
   const normX = clamp01((event.clientX - rect.left) / rect.width);
   const normY = clamp01((event.clientY - rect.top) / rect.height);
-  sendApi(`/api/tokens/${encodeURIComponent(selectedTokenId)}`, "PATCH", {
-    x: Number(normX.toFixed(4)),
-    y: Number(normY.toFixed(4)),
-  });
+  streamTokenMove(selectedTokenId, normX, normY, true);
 });
 
 /* --------------------------------------------------------------------------
-   Eventi Modifica Token Selezionato (dimensioni, status, nome, colore, immagine)
+   Eventi Token (modifica e creazione)
    -------------------------------------------------------------------------- */
 
 editorDeselectBtnEl.addEventListener("click", () => {
   selectedTokenId = null;
-  highlightSelectedToken();
+  highlightSelections();
   renderTokenEditor();
 });
 
 editTokenNameEl.addEventListener("change", () => {
   const token = getSelectedToken();
   const nextName = editTokenNameEl.value.trim();
-  if (token && nextName) {
-    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { name: nextName });
-  }
+  if (token && nextName) sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { name: nextName });
 });
-
 editTokenKindEl.addEventListener("change", () => {
   const token = getSelectedToken();
-  if (token) {
-    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", {
-      kind: editTokenKindEl.value,
-    });
-  }
+  if (token) sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { kind: editTokenKindEl.value });
 });
-
 editTokenColorEl.addEventListener("change", () => {
   const token = getSelectedToken();
-  if (token) {
-    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", {
-      color: editTokenColorEl.value,
-    });
-  }
+  if (token) sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { color: editTokenColorEl.value });
 });
-
-// Modifica diametro fisico continuo tramite slider (in scala mappa)
 editTokenSizeRangeEl.addEventListener("input", () => {
   const diameterFt = Number.parseFloat(editTokenSizeRangeEl.value);
   editTokenSizeValueEl.textContent = formatTokenDiameter(diameterFt, currentState);
   const tokenEl = gmTokenLayerEl.querySelector(`.map-token[data-token-id="${selectedTokenId}"]`);
-  if (tokenEl) {
-    tokenEl.style.width = `${getTokenWidthPercent(diameterFt, currentState)}%`;
-  }
+  if (tokenEl) tokenEl.style.width = `${getTokenWidthPercent(diameterFt, currentState)}%`;
 });
-
 editTokenSizeRangeEl.addEventListener("change", () => {
   const token = getSelectedToken();
   const diameterFt = Number.parseFloat(editTokenSizeRangeEl.value);
@@ -1482,8 +2256,6 @@ editTokenSizeRangeEl.addEventListener("change", () => {
     sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { diameter_ft: diameterFt });
   }
 });
-
-// Preset rapidi taglia token (Piccolo, Medio, Grande, Enorme, Colossale)
 sizePresetButtons.forEach((btn) => {
   btn.addEventListener("click", () => {
     const token = getSelectedToken();
@@ -1493,43 +2265,29 @@ sizePresetButtons.forEach((btn) => {
     }
   });
 });
-
-// Toggle rapido status Daggerheart predefiniti
 statusPresetButtons.forEach((btn) => {
   btn.addEventListener("click", () => {
     const token = getSelectedToken();
-    if (!token) {
-      return;
-    }
+    if (!token) return;
     const label = btn.dataset.status;
     const current = token.statuses || [];
     const exists = current.some((s) => s.toLowerCase() === label.toLowerCase());
     const nextStatuses = exists
       ? current.filter((s) => s.toLowerCase() !== label.toLowerCase())
       : [...current, label];
-
-    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", {
-      statuses: nextStatuses,
-    });
+    sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", { statuses: nextStatuses });
   });
 });
-
-// Aggiunta status personalizzato
 editCustomStatusFormEl.addEventListener("submit", (event) => {
   event.preventDefault();
   const token = getSelectedToken();
   const text = editCustomStatusInputEl.value.trim();
-  if (!token || !text) {
-    return;
-  }
-  const nextStatuses = [...(token.statuses || []), text];
+  if (!token || !text) return;
   sendApi(`/api/tokens/${encodeURIComponent(token.id)}`, "PATCH", {
-    statuses: nextStatuses,
+    statuses: [...(token.statuses || []), text],
   });
   editCustomStatusInputEl.value = "";
 });
-
-// Rimozione di tutti gli status del token selezionato
 document.getElementById("edit-clear-statuses-btn").addEventListener("click", () => {
   const token = getSelectedToken();
   if (token && token.statuses && token.statuses.length > 0) {
@@ -1537,25 +2295,17 @@ document.getElementById("edit-clear-statuses-btn").addEventListener("click", () 
   }
 });
 
-/* --------------------------------------------------------------------------
-   Eventi Creazione Token, Eliminazione e Ridimensionamento finestra
-   -------------------------------------------------------------------------- */
-
 tokenKindSelectEl.addEventListener("change", () => {
   tokenColorInputEl.value = DEFAULT_KIND_COLORS[tokenKindSelectEl.value] || "#38bdf8";
 });
-
 tokenCreateFormEl.addEventListener("submit", async (event) => {
   event.preventDefault();
   const name = tokenNameInputEl.value.trim();
-  if (!name) {
-    return;
-  }
+  if (!name) return;
 
   const offsetX = (Math.random() - 0.5) * 0.14;
   const offsetY = (Math.random() - 0.5) * 0.14;
-
-  const payload = {
+  const response = await sendApi("/api/tokens", "POST", {
     name,
     kind: tokenKindSelectEl.value,
     color: tokenColorInputEl.value,
@@ -1565,9 +2315,7 @@ tokenCreateFormEl.addEventListener("submit", async (event) => {
     x: Number(clamp01(0.5 + offsetX).toFixed(4)),
     y: Number(clamp01(0.5 + offsetY).toFixed(4)),
     visible: !tokenHiddenCheckboxEl.checked,
-  };
-
-  const response = await sendApi("/api/tokens", "POST", payload);
+  });
   if (response.ok) {
     const data = await response.json();
     selectedTokenId = data.token ? data.token.id : null;
@@ -1575,23 +2323,199 @@ tokenCreateFormEl.addEventListener("submit", async (event) => {
     tokenNameInputEl.focus();
   }
 });
-
 document.getElementById("clear-tokens-btn").addEventListener("click", () => {
-  if (!currentState || !currentState.tokens || currentState.tokens.length === 0) {
-    return;
-  }
+  if (!currentState || !currentState.tokens || currentState.tokens.length === 0) return;
   if (window.confirm("Rimuovere tutti i token dalla mappa?")) {
     selectedTokenId = null;
     sendApi("/api/tokens", "DELETE");
   }
 });
 
+/* --------------------------------------------------------------------------
+   Eventi Ostacoli / Oggetti interagibili (MapProp)
+   -------------------------------------------------------------------------- */
+
+propEditorDeselectBtnEl.addEventListener("click", () => {
+  selectedPropId = null;
+  highlightSelections();
+  renderPropEditor();
+});
+
+editPropNameEl.addEventListener("change", () => {
+  const prop = getSelectedProp();
+  const nextName = editPropNameEl.value.trim();
+  if (prop && nextName) sendApi(`/api/props/${encodeURIComponent(prop.id)}`, "PATCH", { name: nextName });
+});
+editPropShapeEl.addEventListener("change", () => {
+  const prop = getSelectedProp();
+  if (prop) sendApi(`/api/props/${encodeURIComponent(prop.id)}`, "PATCH", { shape: editPropShapeEl.value });
+});
+editPropColorEl.addEventListener("change", () => {
+  const prop = getSelectedProp();
+  if (prop) sendApi(`/api/props/${encodeURIComponent(prop.id)}`, "PATCH", { color: editPropColorEl.value });
+});
+editPropWidthEl.addEventListener("input", () => {
+  editPropWValEl.textContent = editPropWidthEl.value;
+});
+editPropWidthEl.addEventListener("change", () => {
+  const prop = getSelectedProp();
+  if (prop) sendApi(`/api/props/${encodeURIComponent(prop.id)}`, "PATCH", { width_ft: Number.parseFloat(editPropWidthEl.value) });
+});
+editPropHeightEl.addEventListener("input", () => {
+  editPropHValEl.textContent = editPropHeightEl.value;
+});
+editPropHeightEl.addEventListener("change", () => {
+  const prop = getSelectedProp();
+  if (prop) sendApi(`/api/props/${encodeURIComponent(prop.id)}`, "PATCH", { height_ft: Number.parseFloat(editPropHeightEl.value) });
+});
+editPropRotationEl.addEventListener("input", () => {
+  editPropRotValEl.textContent = `${editPropRotationEl.value}°`;
+});
+editPropRotationEl.addEventListener("change", () => {
+  const prop = getSelectedProp();
+  if (prop) sendApi(`/api/props/${encodeURIComponent(prop.id)}`, "PATCH", { rotation: Number.parseFloat(editPropRotationEl.value) });
+});
+editPropToggleActiveBtnEl.addEventListener("click", () => {
+  const prop = getSelectedProp();
+  if (prop) sendApi(`/api/props/${encodeURIComponent(prop.id)}`, "PATCH", { active: !prop.active });
+});
+editPropStateLabelEl.addEventListener("change", () => {
+  const prop = getSelectedProp();
+  if (prop) sendApi(`/api/props/${encodeURIComponent(prop.id)}`, "PATCH", { state_label: editPropStateLabelEl.value.trim() });
+});
+
+propKindSelectEl.addEventListener("change", () => {
+  const preset = window.getPropPreset(propKindSelectEl.value);
+  propWidthInputEl.value = String(preset.width_ft);
+  propHeightInputEl.value = String(preset.height_ft);
+  propColorInputEl.value = preset.color;
+});
+
+propCreateFormEl.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const preset = window.getPropPreset(propKindSelectEl.value);
+  const name = propNameInputEl.value.trim() || preset.label;
+  const offsetX = (Math.random() - 0.5) * 0.14;
+  const offsetY = (Math.random() - 0.5) * 0.14;
+
+  const response = await sendApi("/api/props", "POST", {
+    name,
+    category: preset.category,
+    kind: preset.id,
+    shape: preset.shape,
+    color: propColorInputEl.value || preset.color,
+    image: selectedCreatePropImage || null,
+    width_ft: Number.parseFloat(propWidthInputEl.value) || preset.width_ft,
+    height_ft: Number.parseFloat(propHeightInputEl.value) || preset.height_ft,
+    x: Number(clamp01(0.5 + offsetX).toFixed(4)),
+    y: Number(clamp01(0.5 + offsetY).toFixed(4)),
+    visible: !propHiddenCheckboxEl.checked,
+  });
+  if (response.ok) {
+    const data = await response.json();
+    selectedPropId = data.prop ? data.prop.id : null;
+    selectedTokenId = null;
+    propNameInputEl.value = "";
+  }
+});
+
+document.getElementById("clear-props-btn").addEventListener("click", () => {
+  if (!currentState || !currentState.props || currentState.props.length === 0) return;
+  if (window.confirm("Rimuovere tutti gli ostacoli e oggetti dalla mappa?")) {
+    selectedPropId = null;
+    sendApi("/api/props", "DELETE");
+  }
+});
+
+/* --------------------------------------------------------------------------
+   Eventi Aree Mascherate (MapMask)
+   -------------------------------------------------------------------------- */
+
+document.getElementById("mask-cover-all-btn").addEventListener("click", () => sendApi("/api/masks/cover-all", "POST"));
+document.getElementById("mask-reveal-all-btn").addEventListener("click", () => sendApi("/api/masks/reveal-all", "POST"));
+document.getElementById("mask-clear-all-btn").addEventListener("click", () => {
+  if (!currentState || !currentState.masks || currentState.masks.length === 0) return;
+  if (window.confirm("Eliminare tutte le aree mascherate?")) {
+    sendApi("/api/masks", "DELETE");
+  }
+});
+document.getElementById("mask-full-map-btn").addEventListener("click", () => {
+  const name = maskNextNameInputEl.value.trim() || "Intera mappa";
+  maskNextNameInputEl.value = "";
+  sendApi("/api/masks", "POST", { name, x: 0, y: 0, w: 1, h: 1, revealed: false });
+});
+
+/* --------------------------------------------------------------------------
+   Eventi Campagne, Scenari e Sottocartelle Asset
+   -------------------------------------------------------------------------- */
+
+campaignCreateFormEl.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = campaignNameInputEl.value.trim();
+  if (!name) return;
+  const res = await sendApi("/api/campaigns", "POST", {
+    name,
+    copy_current: campaignCopyCurrentEl.checked,
+  });
+  if (res.ok) {
+    const data = await res.json();
+    campaignNameInputEl.value = "";
+    campaignCopyCurrentEl.checked = false;
+    if (data.campaigns) {
+      currentCampaigns = data.campaigns;
+      renderCampaignsUi();
+    }
+    if (data.assets) {
+      currentAssets = data.assets;
+      lastAssetsSignature = JSON.stringify(data.assets);
+      renderAllAssetPickers();
+    }
+  }
+});
+
+assetSectionCreateFormEl.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = assetSectionNameInputEl.value.trim();
+  if (!name) return;
+  const res = await sendApi("/api/assets/sections", "POST", { name });
+  if (res.ok) {
+    assetSectionNameInputEl.value = "";
+    const data = await res.json();
+    if (data.assets) {
+      currentAssets = data.assets;
+      lastAssetsSignature = JSON.stringify(data.assets);
+      renderAllAssetPickers();
+    }
+  }
+});
+
+scenarioSaveFormEl.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = scenarioNameInputEl.value.trim();
+  const activeId = (currentState && currentState.active_campaign_id) || currentCampaigns.active_campaign_id;
+  if (!name || !activeId) return;
+
+  const res = await sendApi(`/api/campaigns/${encodeURIComponent(activeId)}/scenarios`, "POST", { name });
+  if (res.ok) {
+    scenarioNameInputEl.value = "";
+    const data = await res.json();
+    if (data.campaigns) {
+      currentCampaigns = data.campaigns;
+      renderCampaignsUi();
+    }
+  }
+});
+
+/* --------------------------------------------------------------------------
+   Ridimensionamento mappa e Connessione WebSocket
+   -------------------------------------------------------------------------- */
+
 gmMapImageEl.addEventListener("load", () => {
   if (gmMapImageEl.naturalWidth > 0 && gmMapImageEl.naturalHeight > 0) {
     gmMapRatio = gmMapImageEl.naturalWidth / gmMapImageEl.naturalHeight;
     fitFrameToContainer(gmMapStageEl, gmMapFrameEl, gmMapRatio);
     if (currentState) {
-      renderGmRuler(currentState.ruler || null);
+      renderGmCombatBoard(currentState);
       if (currentState.mode === "combat") {
         fitFrameToContainer(previewStageEl, previewMapFrameEl, gmMapRatio);
       }
@@ -1609,13 +2533,6 @@ window.addEventListener("resize", () => {
   }
 });
 
-/* --------------------------------------------------------------------------
-   Connessione WebSocket + rilevamento automatico dei nuovi file asset
-   -------------------------------------------------------------------------- */
-
-/**
- * Applica un aggiornamento delta `token_move` senza ricostruire l'intera Console.
- */
 function applyGmTokenMove(tokenId, x, y) {
   if (currentState && Array.isArray(currentState.tokens)) {
     const token = currentState.tokens.find((t) => t.id === tokenId);
@@ -1624,7 +2541,7 @@ function applyGmTokenMove(tokenId, x, y) {
       token.y = y;
     }
   }
-  if (!draggingState || draggingState.tokenId !== tokenId) {
+  if (!draggingToken || draggingToken.tokenId !== tokenId) {
     const gmNode = gmTokenLayerEl.querySelector(`.map-token[data-token-id="${tokenId}"]`);
     if (gmNode) {
       gmNode.style.left = `${x * 100}%`;
@@ -1638,16 +2555,32 @@ function applyGmTokenMove(tokenId, x, y) {
   }
 }
 
-/**
- * Applica un aggiornamento delta `ruler_move` senza ricostruire i token.
- */
+function applyGmPropMove(propId, x, y) {
+  if (currentState && Array.isArray(currentState.props)) {
+    const prop = currentState.props.find((p) => p.id === propId);
+    if (prop) {
+      prop.x = x;
+      prop.y = y;
+    }
+  }
+  if (!draggingProp || draggingProp.propId !== propId) {
+    const gmNode = gmPropLayerEl.querySelector(`.map-prop[data-prop-id="${propId}"]`);
+    if (gmNode) {
+      gmNode.style.left = `${x * 100}%`;
+      gmNode.style.top = `${y * 100}%`;
+    }
+  }
+  const previewNode = previewPropLayerEl.querySelector(`.map-prop[data-prop-id="${propId}"]`);
+  if (previewNode) {
+    previewNode.style.left = `${x * 100}%`;
+    previewNode.style.top = `${y * 100}%`;
+  }
+}
+
 function applyGmRulerMove(ruler) {
-  if (currentState) {
-    currentState.ruler = ruler;
-  }
-  if (!measuringState) {
-    renderGmRuler(ruler);
-  }
+  if (currentState) currentState.ruler = ruler;
+  if (!measuringState) renderGmRuler(ruler);
+
   if (currentState && currentState.mode === "combat" && ruler && ruler.visible_to_players) {
     previewRulerLayerEl.classList.remove("is-hidden");
     drawRulerSvg(previewRulerSvgEl, previewMapFrameEl, ruler, true);
@@ -1658,9 +2591,7 @@ function applyGmRulerMove(ruler) {
 }
 
 function connectWebSocket() {
-  if (isShuttingDown) {
-    return;
-  }
+  if (isShuttingDown) return;
 
   const protocol = window.location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${protocol}://${window.location.host}/ws?role=gm`);
@@ -1682,6 +2613,10 @@ function connectWebSocket() {
       applyGmTokenMove(message.id, message.x, message.y);
       return;
     }
+    if (message.type === "prop_move") {
+      applyGmPropMove(message.id, message.x, message.y);
+      return;
+    }
     if (message.type === "ruler_move") {
       applyGmRulerMove(message.ruler);
       return;
@@ -1692,29 +2627,21 @@ function connectWebSocket() {
   });
 
   ws.addEventListener("close", () => {
-    if (gmSocket === ws) {
-      gmSocket = null;
-    }
-    if (isShuttingDown) {
-      return;
-    }
+    if (gmSocket === ws) gmSocket = null;
+    if (isShuttingDown) return;
     wsStatusEl.textContent = "Riconnessione...";
     wsStatusEl.classList.remove("status-online");
     wsStatusEl.classList.add("status-offline");
     window.setTimeout(connectWebSocket, 1500);
   });
 
-  ws.addEventListener("error", () => {
-    ws.close();
-  });
+  ws.addEventListener("error", () => ws.close());
 }
 
 connectWebSocket();
-renderCreateImagePicker();
 renderCreateIconPicker();
 refreshAssets(true);
+refreshCampaigns();
 assetsPollTimerId = window.setInterval(() => {
-  if (!isShuttingDown) {
-    refreshAssets(false);
-  }
+  if (!isShuttingDown) refreshAssets(false);
 }, 5000);

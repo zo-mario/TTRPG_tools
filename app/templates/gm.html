@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Daggerheart — Console Master</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=2" />
+  <link rel="stylesheet" href="/static/css/style.css?v=3" />
 </head>
 <body class="gm-body">
   <!-- Barra superiore della Console Master -->
@@ -41,6 +41,21 @@
   <main class="gm-layout">
     <!-- Colonna sinistra: controlli rapidi sempre accessibili -->
     <section class="gm-sidebar">
+      <!-- Sezione 0: Selettore rapido Campagna attiva -->
+      <article class="panel panel-compact">
+        <div class="panel-header-row">
+          <h2 class="panel-title">Campagna attiva</h2>
+          <span id="campaign-folder-hint" class="badge" title="Cartella asset dedicata alla campagna"></span>
+        </div>
+        <div class="inline-form">
+          <label for="quick-campaign-select" class="sr-only">Seleziona campagna</label>
+          <select id="quick-campaign-select" class="input"></select>
+          <button type="button" id="open-campaigns-tab-btn" class="btn btn-secondary btn-sm">
+            Gestisci
+          </button>
+        </div>
+      </article>
+
       <!-- Sezione 1: Cambio rapido di vista -->
       <article class="panel">
         <h2 class="panel-title">Modalità Schermo Giocatori</h2>
@@ -109,10 +124,12 @@
         <div id="gm-preview" class="preview-stage" data-mode="fear">
           <img id="preview-bg-image" class="scene-image is-hidden" alt="" />
 
-          <!-- Mini mappa con soli token e righello visibili ai giocatori -->
+          <!-- Mini mappa con soli oggetti/token visibili e maschere attive -->
           <div id="preview-map-frame" class="map-frame is-hidden">
             <img id="preview-map-image" class="map-image is-hidden" alt="" />
+            <div id="preview-prop-layer" class="prop-layer"></div>
             <div id="preview-token-layer" class="token-layer"></div>
+            <div id="preview-mask-layer" class="mask-layer"></div>
             <div id="preview-ruler-layer" class="ruler-layer is-hidden">
               <svg id="preview-ruler-svg" class="ruler-svg"></svg>
             </div>
@@ -129,25 +146,30 @@
       </article>
     </section>
 
-    <!-- Colonna destra: preparazione privata di sfondi narrativi e mappa combattimento -->
+    <!-- Colonna destra: preparazione privata di combattimento, sfondi e campagne/scenari -->
     <section class="gm-workspace">
-      <!-- Schede di lavoro della Console Master (indipendenti da cosa vedono i giocatori) -->
+      <!-- Schede principali della Console Master -->
       <div class="workspace-tabs" role="tablist">
         <button type="button" class="btn workspace-tab is-active" data-tab="combat">
-          Mappa e Token
+          Mappa e Combattimento
         </button>
         <button type="button" class="btn workspace-tab" data-tab="narrative">
           Sfondo Narrativo
         </button>
+        <button type="button" class="btn workspace-tab" data-tab="campaigns">
+          Campagne e Scenari
+        </button>
       </div>
 
-      <!-- TAB 1: Modalità Combattimento (Mappa + Righello + Token) -->
+      <!-- ==================================================================
+           TAB 1: Modalità Combattimento (Mappa, Token, Ostacoli, Maschere)
+           ================================================================== -->
       <article id="tab-combat" class="panel">
         <div class="panel-header-row">
           <div>
-            <h2 class="panel-title">Mappa Combattimento e Token</h2>
+            <h2 class="panel-title">Mappa Combattimento</h2>
             <p id="map-hint-text" class="panel-subtitle">
-              Trascina i token sulla mappa o seleziona un token per modificarlo (dimensioni, status, posizione).
+              Trascina token e oggetti sulla mappa, usa il righello per le distanze o disegna aree mascherate per coprire stanze segrete.
             </p>
           </div>
           <button type="button" id="show-combat-btn" class="btn btn-secondary btn-sm">
@@ -155,9 +177,11 @@
           </button>
         </div>
 
-        <!-- Barra strumenti Mappa + Misurazione Distanze -->
+        <!-- Barra strumenti Mappa: filtro cartella, mappa, righello, maschera, blocco oggetti, scala -->
         <div class="map-toolbar">
           <div class="map-toolbar-group">
+            <label for="map-section-filter" class="field-label">Sezione</label>
+            <select id="map-section-filter" class="input input-section-filter"></select>
             <label for="map-select" class="field-label">Mappa</label>
             <select id="map-select" class="input map-select">
               <option value="">Area neutra scura (nessuna mappa)</option>
@@ -166,19 +190,26 @@
 
           <div class="map-toolbar-group">
             <button type="button" id="ruler-mode-btn" class="btn btn-secondary btn-sm">
-              &#128207; Misura distanza
+              &#128207; Misura
             </button>
             <button type="button" id="ruler-clear-btn" class="btn btn-ghost btn-sm is-hidden">
               Pulisci misura
             </button>
+            <button type="button" id="mask-mode-btn" class="btn btn-secondary btn-sm">
+              &#9635; Maschera area
+            </button>
+            <label class="toggle-row toggle-compact" title="Blocca ostacoli e oggetti sulla mappa per non spostarli per sbaglio mentre muovi i token">
+              <input id="lock-props-toggle" type="checkbox" />
+              <span>Blocca oggetti</span>
+            </label>
             <label class="toggle-row toggle-compact" title="Mostra la linea di misurazione anche sullo schermo giocatori">
               <input id="ruler-public-toggle" type="checkbox" checked />
-              <span>Mostra misura ai giocatori</span>
+              <span>Misura visibile</span>
             </label>
           </div>
 
-          <div class="map-toolbar-group map-scale-group" title="Larghezza reale stimata della mappa per calcolare distanze e fasce Daggerheart">
-            <label for="map-scale-width" class="field-label">Larghezza mappa</label>
+          <div class="map-toolbar-group map-scale-group" title="Larghezza reale stimata della mappa per calcolare distanze e proporzioni di token e ostacoli">
+            <label for="map-scale-width" class="field-label">Larghezza</label>
             <input
               id="map-scale-width"
               type="number"
@@ -196,12 +227,14 @@
           </div>
         </div>
 
-        <!-- Area interattiva della mappa con coordinate normalizzate (0.0 - 1.0) -->
+        <!-- Area interattiva della mappa con layer ordinati: Mappa -> Oggetti -> Token -> Maschere -> Righello -->
         <div id="gm-map-stage" class="gm-map-stage">
           <div id="gm-map-frame" class="map-frame map-frame-neutral">
             <img id="gm-map-image" class="map-image is-hidden" alt="Mappa combattimento" draggable="false" />
+            <div id="gm-prop-layer" class="prop-layer"></div>
             <div id="gm-token-layer" class="token-layer"></div>
-            <!-- Overlay del righello di misurazione -->
+            <div id="gm-mask-layer" class="mask-layer gm-mask-layer"></div>
+            <div id="gm-mask-draft" class="mask-draft is-hidden"></div>
             <div id="gm-ruler-layer" class="ruler-layer is-hidden">
               <svg id="gm-ruler-svg" class="ruler-svg"></svg>
               <div id="gm-ruler-label" class="ruler-label"></div>
@@ -209,216 +242,394 @@
           </div>
         </div>
 
-        <!-- Pannello Modifica Token Selezionato (dimensioni, status e dettagli) -->
-        <section id="token-editor-panel" class="subpanel token-editor-panel">
-          <div class="panel-header-row">
-            <h3 class="subpanel-title">Modifica Token selezionato</h3>
-            <button type="button" id="editor-deselect-btn" class="btn btn-ghost btn-sm is-hidden">
-              Chiudi selezione
-            </button>
+        <!-- Sotto-schede sotto alla mappa: Token | Ostacoli e Oggetti | Aree Mascherate -->
+        <div class="subtabs-bar" role="tablist">
+          <button type="button" class="btn btn-sm combat-subtab is-active" data-subtab="tokens">
+            Token (<span id="subtab-token-count">0</span>)
+          </button>
+          <button type="button" class="btn btn-sm combat-subtab" data-subtab="props">
+            Ostacoli e Oggetti (<span id="subtab-prop-count">0</span>)
+          </button>
+          <button type="button" class="btn btn-sm combat-subtab" data-subtab="masks">
+            Aree Mascherate (<span id="subtab-mask-count">0</span>)
+          </button>
+        </div>
+
+        <!-- ===== SUBTAB A: TOKEN ===== -->
+        <div id="subtab-tokens" class="subtab-pane">
+          <!-- Pannello Modifica Token Selezionato -->
+          <section id="token-editor-panel" class="subpanel token-editor-panel">
+            <div class="panel-header-row">
+              <h3 class="subpanel-title">Modifica Token selezionato</h3>
+              <button type="button" id="editor-deselect-btn" class="btn btn-ghost btn-sm is-hidden">
+                Chiudi selezione
+              </button>
+            </div>
+
+            <p id="token-editor-empty" class="empty-hint">
+              Clicca un token sulla mappa o nell'elenco qui sotto per modificarne <strong>immagine</strong>, <strong>icona</strong>, <strong>taglia</strong> o <strong>status</strong>.
+            </p>
+
+            <div id="token-editor-body" class="token-editor-body is-hidden">
+              <div class="editor-grid">
+                <label class="field-group">
+                  <span class="field-label">Nome</span>
+                  <input id="edit-token-name" type="text" class="input" maxlength="40" />
+                </label>
+
+                <label class="field-group">
+                  <span class="field-label">Tipo</span>
+                  <select id="edit-token-kind" class="input">
+                    <option value="pg">PG (Giocatore)</option>
+                    <option value="enemy">Nemico / PNG</option>
+                  </select>
+                </label>
+
+                <label class="field-group">
+                  <span class="field-label">Colore bordo / sfondo</span>
+                  <input id="edit-token-color" type="color" class="input color-input" value="#38bdf8" />
+                </label>
+              </div>
+
+              <!-- Selettore visivo immagini da assets/tokens/ con filtro sezione -->
+              <div class="editor-section">
+                <div class="panel-header-row">
+                  <span class="field-label">
+                    Immagine facciata (<code>assets/tokens/</code> &middot; <span id="edit-token-images-count">0</span>)
+                  </span>
+                  <div class="map-toolbar-group">
+                    <select id="token-section-filter-edit" class="input input-section-filter input-xs" aria-label="Filtro sezione immagini token"></select>
+                    <button type="button" class="btn btn-ghost btn-sm refresh-token-assets-btn">&#8635; Aggiorna</button>
+                  </div>
+                </div>
+                <div id="edit-token-image-picker" class="token-image-picker" role="group" aria-label="Scegli immagine facciata token"></div>
+              </div>
+
+              <!-- Scelta disegno / icona vettoriale -->
+              <div class="editor-section">
+                <span class="field-label">Oppure Disegno / Icona vettoriale</span>
+                <div id="edit-token-icon-picker" class="icon-picker-grid" role="group" aria-label="Scegli icona token"></div>
+              </div>
+
+              <!-- Controllo diametro fisico -->
+              <div class="editor-section">
+                <div class="panel-header-row">
+                  <span class="field-label">
+                    Diametro token (in scala mappa): <strong id="edit-token-size-value">5 ft (1.5 m)</strong>
+                  </span>
+                  <div class="preset-row">
+                    <button type="button" class="btn btn-sm size-preset-btn" data-diameter-ft="3.5">Piccolo</button>
+                    <button type="button" class="btn btn-sm size-preset-btn" data-diameter-ft="5">Medio</button>
+                    <button type="button" class="btn btn-sm size-preset-btn" data-diameter-ft="10">Grande</button>
+                    <button type="button" class="btn btn-sm size-preset-btn" data-diameter-ft="15">Enorme</button>
+                    <button type="button" class="btn btn-sm size-preset-btn" data-diameter-ft="20">Colossale</button>
+                  </div>
+                </div>
+                <input id="edit-token-size-range" type="range" min="1" max="40" step="0.5" value="5" class="range-input" />
+              </div>
+
+              <!-- Gestione Status -->
+              <div class="editor-section">
+                <div class="panel-header-row">
+                  <span class="field-label">Status attivi (visibili sul token)</span>
+                  <button type="button" id="edit-clear-statuses-btn" class="btn btn-ghost btn-sm">Rimuovi status</button>
+                </div>
+
+                <div id="edit-active-statuses" class="status-chips-row"></div>
+
+                <div id="edit-preset-statuses" class="status-presets-row">
+                  <button type="button" class="btn btn-sm status-preset-btn" data-status="Vulnerabile">Vulnerabile</button>
+                  <button type="button" class="btn btn-sm status-preset-btn" data-status="Trattenuto">Trattenuto</button>
+                  <button type="button" class="btn btn-sm status-preset-btn" data-status="Nascosto">Nascosto</button>
+                  <button type="button" class="btn btn-sm status-preset-btn" data-status="Stordito">Stordito</button>
+                  <button type="button" class="btn btn-sm status-preset-btn" data-status="Avvelenato">Avvelenato</button>
+                  <button type="button" class="btn btn-sm status-preset-btn" data-status="A terra">A terra</button>
+                  <button type="button" class="btn btn-sm status-preset-btn" data-status="In fiamme">In fiamme</button>
+                  <button type="button" class="btn btn-sm status-preset-btn" data-status="Benedetto">Benedetto</button>
+                </div>
+
+                <form id="edit-custom-status-form" class="inline-form">
+                  <label for="edit-custom-status-input" class="sr-only">Status personalizzato</label>
+                  <input id="edit-custom-status-input" type="text" maxlength="24" class="input" placeholder="Aggiungi status personalizzato..." />
+                  <button type="submit" class="btn btn-secondary btn-sm">+ Aggiungi status</button>
+                </form>
+              </div>
+            </div>
+          </section>
+
+          <div class="combat-bottom-grid">
+            <!-- Form aggiunta nuovo token -->
+            <form id="token-create-form" class="subpanel">
+              <h3 class="subpanel-title">Aggiungi Nuovo Token</h3>
+
+              <div class="form-row-2">
+                <label class="field-group">
+                  <span class="field-label">Nome</span>
+                  <input id="token-name-input" type="text" class="input" maxlength="40" placeholder="Es. Lyra o Goblin 1" required />
+                </label>
+
+                <label class="field-group">
+                  <span class="field-label">Tipo</span>
+                  <select id="token-kind-select" class="input">
+                    <option value="pg">PG (Giocatore)</option>
+                    <option value="enemy">Nemico / PNG</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="form-row-color-size">
+                <label class="field-group">
+                  <span class="field-label">Colore</span>
+                  <input id="token-color-input" type="color" class="input color-input" value="#38bdf8" />
+                </label>
+
+                <label class="field-group">
+                  <span class="field-label">Taglia (in scala mappa)</span>
+                  <select id="token-size-select" class="input">
+                    <option value="3.5">Piccolo (3.5 ft / 1 m)</option>
+                    <option value="5" selected>Medio (5 ft / 1.5 m)</option>
+                    <option value="10">Grande (10 ft / 3 m)</option>
+                    <option value="15">Enorme (15 ft / 4.5 m)</option>
+                    <option value="20">Colossale (20 ft / 6 m)</option>
+                  </select>
+                </label>
+              </div>
+
+              <div class="field-group">
+                <div class="panel-header-row">
+                  <span class="field-label">
+                    Immagine facciata (<code>assets/tokens/</code> &middot; <span id="create-token-images-count">0</span>)
+                  </span>
+                  <div class="map-toolbar-group">
+                    <select id="token-section-filter-create" class="input input-section-filter input-xs" aria-label="Filtro sezione immagini token"></select>
+                    <button type="button" class="btn btn-ghost btn-sm refresh-token-assets-btn">&#8635;</button>
+                  </div>
+                </div>
+                <div id="create-token-image-picker" class="token-image-picker token-image-picker-compact" role="group" aria-label="Immagine nuovo token"></div>
+              </div>
+
+              <div class="field-group">
+                <span class="field-label">Oppure Disegno / Icona (opzionale)</span>
+                <div id="create-token-icon-picker" class="icon-picker-grid icon-picker-compact" role="group" aria-label="Icona nuovo token"></div>
+              </div>
+
+              <div class="form-footer-row">
+                <label class="toggle-row">
+                  <input id="token-hidden-checkbox" type="checkbox" />
+                  <span>Inizia nascosto (imboscata)</span>
+                </label>
+                <button type="submit" class="btn btn-primary btn-sm">+ Aggiungi</button>
+              </div>
+            </form>
+
+            <!-- Elenco token attivi -->
+            <div class="subpanel">
+              <div class="panel-header-row">
+                <h3 class="subpanel-title">Token sulla mappa (<span id="token-count">0</span>)</h3>
+                <button type="button" id="clear-tokens-btn" class="btn btn-ghost btn-sm">Svuota tutti</button>
+              </div>
+              <div id="token-list" class="token-list"></div>
+            </div>
           </div>
+        </div>
 
-          <p id="token-editor-empty" class="empty-hint">
-            Clicca un token sulla mappa o nell'elenco qui sotto per modificarne <strong>dimensione</strong>, <strong>status</strong>, colore o immagine.
-          </p>
-
-          <div id="token-editor-body" class="token-editor-body is-hidden">
-            <div class="editor-grid">
-              <label class="field-group">
-                <span class="field-label">Nome</span>
-                <input id="edit-token-name" type="text" class="input" maxlength="40" />
-              </label>
-
-              <label class="field-group">
-                <span class="field-label">Tipo</span>
-                <select id="edit-token-kind" class="input">
-                  <option value="pg">PG (Giocatore)</option>
-                  <option value="enemy">Nemico / PNG</option>
-                </select>
-              </label>
-
-              <label class="field-group">
-                <span class="field-label">Colore bordo / sfondo</span>
-                <input id="edit-token-color" type="color" class="input color-input" value="#38bdf8" />
-              </label>
+        <!-- ===== SUBTAB B: OSTACOLI E OGGETTI INTERAGIBILI ===== -->
+        <div id="subtab-props" class="subtab-pane is-hidden">
+          <!-- Pannello Modifica Oggetto/Ostacolo Selezionato -->
+          <section id="prop-editor-panel" class="subpanel token-editor-panel">
+            <div class="panel-header-row">
+              <h3 class="subpanel-title">Modifica Ostacolo / Oggetto selezionato</h3>
+              <button type="button" id="prop-editor-deselect-btn" class="btn btn-ghost btn-sm is-hidden">
+                Chiudi selezione
+              </button>
             </div>
 
-            <!-- Scelta immagine locale da assets/tokens/ come facciata del token -->
-            <div class="editor-section">
-              <div class="panel-header-row">
-                <span class="field-label">
-                  Immagine facciata token (<code>assets/tokens/</code> &middot; <span id="edit-token-images-count">0</span>)
-                </span>
-                <button type="button" class="btn btn-ghost btn-sm refresh-token-assets-btn">
-                  &#8635; Aggiorna
-                </button>
-              </div>
-              <div id="edit-token-image-picker" class="token-image-picker" role="group" aria-label="Scegli immagine facciata token">
-                <!-- Popolato da gm.js -->
-              </div>
-            </div>
+            <p id="prop-editor-empty" class="empty-hint">
+              Clicca un ostacolo o oggetto sulla mappa o nell'elenco per cambiarne <strong>stato</strong> (es. Apri/Chiudi), <strong>dimensioni</strong>, <strong>rotazione</strong> o <strong>immagine</strong> da <code>assets/props/</code>.
+            </p>
 
-            <!-- Scelta disegno / icona vettoriale del token -->
-            <div class="editor-section">
-              <span class="field-label">Oppure Disegno / Icona vettoriale</span>
-              <div id="edit-token-icon-picker" class="icon-picker-grid" role="group" aria-label="Scegli icona token">
-                <!-- Popolato da gm.js -->
-              </div>
-            </div>
+            <div id="prop-editor-body" class="token-editor-body is-hidden">
+              <div class="editor-grid">
+                <label class="field-group">
+                  <span class="field-label">Nome</span>
+                  <input id="edit-prop-name" type="text" class="input" maxlength="40" />
+                </label>
 
-            <!-- Controllo dimensione fisica proporzionale alla larghezza mappa -->
-            <div class="editor-section">
-              <div class="panel-header-row">
-                <span class="field-label">
-                  Diametro token (in scala mappa): <strong id="edit-token-size-value">5 ft (1.5 m)</strong>
-                </span>
-                <div class="preset-row">
-                  <button type="button" class="btn btn-sm size-preset-btn" data-diameter-ft="3.5">Piccolo</button>
-                  <button type="button" class="btn btn-sm size-preset-btn" data-diameter-ft="5">Medio</button>
-                  <button type="button" class="btn btn-sm size-preset-btn" data-diameter-ft="10">Grande</button>
-                  <button type="button" class="btn btn-sm size-preset-btn" data-diameter-ft="15">Enorme</button>
-                  <button type="button" class="btn btn-sm size-preset-btn" data-diameter-ft="20">Colossale</button>
+                <label class="field-group">
+                  <span class="field-label">Forma</span>
+                  <select id="edit-prop-shape" class="input">
+                    <option value="rect">Rettangolare</option>
+                    <option value="circle">Circolare</option>
+                  </select>
+                </label>
+
+                <label class="field-group">
+                  <span class="field-label">Colore</span>
+                  <input id="edit-prop-color" type="color" class="input color-input" value="#64748b" />
+                </label>
+              </div>
+
+              <div class="prop-dims-grid">
+                <label class="field-group">
+                  <span class="field-label">Larghezza (ft): <strong id="edit-prop-w-val">10</strong></span>
+                  <input id="edit-prop-width" type="range" min="1" max="60" step="0.5" value="10" class="range-input" />
+                </label>
+                <label class="field-group">
+                  <span class="field-label">Altezza (ft): <strong id="edit-prop-h-val">4</strong></span>
+                  <input id="edit-prop-height" type="range" min="1" max="60" step="0.5" value="4" class="range-input" />
+                </label>
+                <label class="field-group">
+                  <span class="field-label">Rotazione: <strong id="edit-prop-rot-val">0°</strong></span>
+                  <input id="edit-prop-rotation" type="range" min="0" max="345" step="15" value="0" class="range-input" />
+                </label>
+              </div>
+
+              <div class="editor-section">
+                <div class="panel-header-row">
+                  <span class="field-label">Stato interattivo (es. Aperta/Chiusa, Armata/Scattata)</span>
+                  <button type="button" id="edit-prop-toggle-active-btn" class="btn btn-primary btn-sm">
+                    Cambia stato
+                  </button>
+                </div>
+                <div class="inline-form">
+                  <input id="edit-prop-state-label" type="text" maxlength="24" class="input" placeholder="Etichetta stato personalizzata (lascia vuoto per automatico)" />
                 </div>
               </div>
-              <input
-                id="edit-token-size-range"
-                type="range"
-                min="1"
-                max="40"
-                step="0.5"
-                value="5"
-                class="range-input"
-              />
+
+              <div class="editor-section">
+                <div class="panel-header-row">
+                  <span class="field-label">
+                    Immagine personalizzata (<code>assets/props/</code> &middot; <span id="edit-prop-images-count">0</span>)
+                  </span>
+                  <div class="map-toolbar-group">
+                    <select id="prop-section-filter-edit" class="input input-section-filter input-xs" aria-label="Filtro sezione immagini oggetti"></select>
+                    <button type="button" class="btn btn-ghost btn-sm refresh-token-assets-btn">&#8635; Aggiorna</button>
+                  </div>
+                </div>
+                <div id="edit-prop-image-picker" class="token-image-picker" role="group" aria-label="Immagine oggetto"></div>
+              </div>
             </div>
+          </section>
 
-            <!-- Gestione Status del token (preset Daggerheart + personalizzati) -->
-            <div class="editor-section">
+          <div class="combat-bottom-grid">
+            <!-- Form aggiunta ostacolo / oggetto interagibile -->
+            <form id="prop-create-form" class="subpanel">
+              <h3 class="subpanel-title">Aggiungi Ostacolo o Oggetto</h3>
+
+              <div class="form-row-2">
+                <label class="field-group">
+                  <span class="field-label">Preset rapido</span>
+                  <select id="prop-kind-select" class="input">
+                    <optgroup label="Ostacoli / Copertura">
+                      <option value="wall">Muro / Barriera</option>
+                      <option value="pillar">Pilastro</option>
+                      <option value="rock">Roccia / Masso</option>
+                      <option value="tree">Albero</option>
+                      <option value="crate">Cassa / Copertura</option>
+                      <option value="water">Acqua / Fossa</option>
+                    </optgroup>
+                    <optgroup label="Oggetti interagibili">
+                      <option value="door">Porta (Chiusa / Aperta)</option>
+                      <option value="chest">Forziere (Chiuso / Aperto)</option>
+                      <option value="lever">Leva / Interruttore</option>
+                      <option value="trap">Trappola (Armata / Scattata)</option>
+                      <option value="fire">Fuoco / Braciere</option>
+                      <option value="portal">Portale / Altare</option>
+                    </optgroup>
+                  </select>
+                </label>
+
+                <label class="field-group">
+                  <span class="field-label">Nome</span>
+                  <input id="prop-name-input" type="text" class="input" maxlength="40" placeholder="Es. Porta nord, Trappola" required />
+                </label>
+              </div>
+
+              <div class="form-row-3-even">
+                <label class="field-group">
+                  <span class="field-label">Largh. (ft)</span>
+                  <input id="prop-width-input" type="number" min="1" max="120" step="0.5" value="15" class="input" />
+                </label>
+                <label class="field-group">
+                  <span class="field-label">Alt. (ft)</span>
+                  <input id="prop-height-input" type="number" min="1" max="120" step="0.5" value="2.5" class="input" />
+                </label>
+                <label class="field-group">
+                  <span class="field-label">Colore</span>
+                  <input id="prop-color-input" type="color" class="input color-input" value="#64748b" />
+                </label>
+              </div>
+
+              <div class="field-group">
+                <div class="panel-header-row">
+                  <span class="field-label">
+                    Immagine da <code>assets/props/</code> (<span id="create-prop-images-count">0</span>)
+                  </span>
+                  <div class="map-toolbar-group">
+                    <select id="prop-section-filter-create" class="input input-section-filter input-xs" aria-label="Filtro sezione immagini oggetti"></select>
+                    <button type="button" class="btn btn-ghost btn-sm refresh-token-assets-btn">&#8635;</button>
+                  </div>
+                </div>
+                <div id="create-prop-image-picker" class="token-image-picker token-image-picker-compact" role="group" aria-label="Immagine nuovo oggetto"></div>
+              </div>
+
+              <div class="form-footer-row">
+                <label class="toggle-row">
+                  <input id="prop-hidden-checkbox" type="checkbox" />
+                  <span>Inizia nascosto (segreto / trappola)</span>
+                </label>
+                <button type="submit" class="btn btn-primary btn-sm">+ Aggiungi</button>
+              </div>
+            </form>
+
+            <!-- Elenco ostacoli/oggetti presenti -->
+            <div class="subpanel">
               <div class="panel-header-row">
-                <span class="field-label">Status attivi (visibili sul token)</span>
-                <button type="button" id="edit-clear-statuses-btn" class="btn btn-ghost btn-sm">
-                  Rimuovi status
-                </button>
+                <h3 class="subpanel-title">Ostacoli e Oggetti (<span id="prop-count">0</span>)</h3>
+                <button type="button" id="clear-props-btn" class="btn btn-ghost btn-sm">Svuota tutti</button>
               </div>
-
-              <div id="edit-active-statuses" class="status-chips-row">
-                <!-- Popolato da gm.js -->
-              </div>
-
-              <div id="edit-preset-statuses" class="status-presets-row">
-                <button type="button" class="btn btn-sm status-preset-btn" data-status="Vulnerabile">Vulnerabile</button>
-                <button type="button" class="btn btn-sm status-preset-btn" data-status="Trattenuto">Trattenuto</button>
-                <button type="button" class="btn btn-sm status-preset-btn" data-status="Nascosto">Nascosto</button>
-                <button type="button" class="btn btn-sm status-preset-btn" data-status="Stordito">Stordito</button>
-                <button type="button" class="btn btn-sm status-preset-btn" data-status="Avvelenato">Avvelenato</button>
-                <button type="button" class="btn btn-sm status-preset-btn" data-status="A terra">A terra</button>
-                <button type="button" class="btn btn-sm status-preset-btn" data-status="In fiamme">In fiamme</button>
-                <button type="button" class="btn btn-sm status-preset-btn" data-status="Benedetto">Benedetto</button>
-              </div>
-
-              <form id="edit-custom-status-form" class="inline-form">
-                <label for="edit-custom-status-input" class="sr-only">Status personalizzato</label>
-                <input
-                  id="edit-custom-status-input"
-                  type="text"
-                  maxlength="24"
-                  class="input"
-                  placeholder="Aggiungi status personalizzato (es. Marchiato, Concentrazione)..."
-                />
-                <button type="submit" class="btn btn-secondary btn-sm">+ Aggiungi status</button>
-              </form>
+              <div id="prop-list" class="token-list"></div>
             </div>
           </div>
-        </section>
+        </div>
 
-        <!-- Controlli Token: aggiunta nuovo token + elenco -->
-        <div class="combat-bottom-grid">
-          <!-- Form aggiunta token -->
-          <form id="token-create-form" class="subpanel">
-            <h3 class="subpanel-title">Aggiungi Nuovo Token</h3>
-
-            <div class="form-row-2">
-              <label class="field-group">
-                <span class="field-label">Nome</span>
-                <input id="token-name-input" type="text" class="input" maxlength="40" placeholder="Es. Lyra o Goblin 1" required />
-              </label>
-
-              <label class="field-group">
-                <span class="field-label">Tipo</span>
-                <select id="token-kind-select" class="input">
-                  <option value="pg">PG (Giocatore)</option>
-                  <option value="enemy">Nemico / PNG</option>
-                </select>
-              </label>
-            </div>
-
-            <div class="form-row-color-size">
-              <label class="field-group">
-                <span class="field-label">Colore</span>
-                <input id="token-color-input" type="color" class="input color-input" value="#38bdf8" />
-              </label>
-
-              <label class="field-group">
-                <span class="field-label">Taglia (in scala mappa)</span>
-                <select id="token-size-select" class="input">
-                  <option value="3.5">Piccolo (3.5 ft / 1 m)</option>
-                  <option value="5" selected>Medio (5 ft / 1.5 m)</option>
-                  <option value="10">Grande (10 ft / 3 m)</option>
-                  <option value="15">Enorme (15 ft / 4.5 m)</option>
-                  <option value="20">Colossale (20 ft / 6 m)</option>
-                </select>
-              </label>
-            </div>
-
-            <div class="field-group">
-              <div class="panel-header-row">
-                <span class="field-label">
-                  Immagine facciata (<code>assets/tokens/</code> &middot; <span id="create-token-images-count">0</span>)
-                </span>
-                <button type="button" class="btn btn-ghost btn-sm refresh-token-assets-btn">
-                  &#8635; Aggiorna
-                </button>
-              </div>
-              <div id="create-token-image-picker" class="token-image-picker token-image-picker-compact" role="group" aria-label="Immagine nuovo token">
-                <!-- Popolato da gm.js -->
-              </div>
-            </div>
-
-            <div class="field-group">
-              <span class="field-label">Oppure Disegno / Icona (opzionale)</span>
-              <div id="create-token-icon-picker" class="icon-picker-grid icon-picker-compact" role="group" aria-label="Icona nuovo token">
-                <!-- Popolato da gm.js -->
-              </div>
-            </div>
-
-            <div class="form-footer-row">
-              <label class="toggle-row">
-                <input id="token-hidden-checkbox" type="checkbox" />
-                <span>Inizia nascosto (imboscata)</span>
-              </label>
-              <button type="submit" class="btn btn-primary btn-sm">+ Aggiungi</button>
-            </div>
-          </form>
-
-          <!-- Elenco token attivi sulla mappa -->
+        <!-- ===== SUBTAB C: AREE MASCHERATE (STANZE COPERTE) ===== -->
+        <div id="subtab-masks" class="subtab-pane is-hidden">
           <div class="subpanel">
             <div class="panel-header-row">
-              <h3 class="subpanel-title">Token sulla mappa (<span id="token-count">0</span>)</h3>
-              <button type="button" id="clear-tokens-btn" class="btn btn-ghost btn-sm">Svuota tutti</button>
+              <div>
+                <h3 class="subpanel-title">Aree mascherate ai giocatori (<span id="mask-count">0</span>)</h3>
+                <p class="panel-subtitle">
+                  Attiva <strong>&#9635; Maschera area</strong> nella barra sopra e trascina un rettangolo sulla mappa per coprire una stanza. Sul monitor giocatori apparirà completamente oscurata (inclusi nemici e oggetti al suo interno).
+                </p>
+              </div>
+              <div class="map-toolbar-group">
+                <button type="button" id="mask-cover-all-btn" class="btn btn-secondary btn-sm">Copri tutte</button>
+                <button type="button" id="mask-reveal-all-btn" class="btn btn-secondary btn-sm">Rivela tutte</button>
+                <button type="button" id="mask-clear-all-btn" class="btn btn-ghost btn-sm">Elimina tutte</button>
+              </div>
             </div>
-            <div id="token-list" class="token-list">
-              <!-- Popolato da gm.js -->
+
+            <div class="inline-form">
+              <label for="mask-next-name-input" class="sr-only">Nome prossima area</label>
+              <input id="mask-next-name-input" type="text" maxlength="40" class="input" placeholder="Nome per la prossima area disegnata (es. Stanza Nord, Sala Tesoro)..." />
+              <button type="button" id="mask-full-map-btn" class="btn btn-secondary btn-sm">Copri intera mappa</button>
             </div>
+
+            <div id="mask-list" class="token-list"></div>
           </div>
         </div>
       </article>
 
-      <!-- TAB 2: Modalità Narrativa -->
+      <!-- ==================================================================
+           TAB 2: Modalità Narrativa (con filtro sottocartelle / campagne)
+           ================================================================== -->
       <article id="tab-narrative" class="panel is-hidden">
         <div class="panel-header-row">
           <div>
             <h2 class="panel-title">Sfondo Narrativo</h2>
             <p class="panel-subtitle">
-              Inserisci immagini (PNG, JPG, WEBP) in <code>assets/backgrounds/</code>: vengono rilevate automaticamente.
+              Inserisci immagini in <code>assets/backgrounds/</code> o nelle sottocartelle di campagna (es. <code>assets/backgrounds/&lt;campagna&gt;/</code>).
             </p>
           </div>
           <button type="button" id="show-narrative-btn" class="btn btn-secondary btn-sm">
@@ -426,8 +637,71 @@
           </button>
         </div>
 
-        <div id="backgrounds-grid" class="asset-grid">
-          <!-- Popolato dinamicamente da gm.js -->
+        <div id="bg-section-pills" class="section-pills-bar" role="group" aria-label="Filtro sezione sfondi"></div>
+
+        <div id="backgrounds-grid" class="asset-grid"></div>
+      </article>
+
+      <!-- ==================================================================
+           TAB 3: Campagne salvate, Scenari salvati e Cartelle asset
+           ================================================================== -->
+      <article id="tab-campaigns" class="panel is-hidden">
+        <div class="panel-header-row">
+          <div>
+            <h2 class="panel-title">Campagne e Scenari salvati</h2>
+            <p class="panel-subtitle">
+              Ogni campagna salva automaticamente i propri Punti Paura, token, oggetti, maschere e scenari in <code>data/campaigns.json</code>, creando la sua sottocartella dedicata dentro <code>assets/</code>.
+            </p>
+          </div>
+        </div>
+
+        <div class="combat-bottom-grid">
+          <!-- Gestione Campagne -->
+          <div class="subpanel">
+            <h3 class="subpanel-title">Campagne</h3>
+            <form id="campaign-create-form" class="control-stack">
+              <div class="inline-form">
+                <label for="campaign-name-input" class="sr-only">Nome nuova campagna</label>
+                <input id="campaign-name-input" type="text" maxlength="60" class="input" placeholder="Nome nuova campagna (es. Cronache di Sablewood)" required />
+                <button type="submit" class="btn btn-primary btn-sm">+ Crea</button>
+              </div>
+              <label class="toggle-row toggle-compact">
+                <input id="campaign-copy-current" type="checkbox" />
+                <span>Copia scena e token attuali nella nuova campagna</span>
+              </label>
+            </form>
+
+            <div id="campaign-list" class="token-list"></div>
+
+            <!-- Creazione sottocartella asset extra -->
+            <div class="editor-section">
+              <span class="field-label">Crea una sotto-sezione extra per gli asset (es. Capitolo 2, Dungeon)</span>
+              <form id="asset-section-create-form" class="inline-form">
+                <input id="asset-section-name-input" type="text" maxlength="40" class="input" placeholder="Nome sotto-sezione cartelle..." required />
+                <button type="submit" class="btn btn-secondary btn-sm">+ Cartella</button>
+              </form>
+            </div>
+          </div>
+
+          <!-- Gestione Scenari della Campagna Attiva -->
+          <div class="subpanel">
+            <div class="panel-header-row">
+              <h3 class="subpanel-title">Scenari di: <span id="scenarios-campaign-name">—</span></h3>
+            </div>
+
+            <form id="scenario-save-form" class="inline-form">
+              <label for="scenario-name-input" class="sr-only">Nome scenario</label>
+              <input id="scenario-name-input" type="text" maxlength="60" class="input" placeholder="Salva scena attuale come (es. Imboscata al ponte)..." required />
+              <button type="submit" class="btn btn-primary btn-sm">Salva scenario</button>
+            </form>
+
+            <label class="toggle-row toggle-compact">
+              <input id="scenario-keep-pcs-toggle" type="checkbox" checked />
+              <span>Al caricamento mantieni i PG attuali della campagna</span>
+            </label>
+
+            <div id="scenario-list" class="token-list"></div>
+          </div>
         </div>
       </article>
     </section>
@@ -442,7 +716,7 @@
     </div>
   </div>
 
-  <script src="/static/js/token_icons.js?v=2" defer></script>
-  <script src="/static/js/gm.js?v=2" defer></script>
+  <script src="/static/js/token_icons.js?v=3" defer></script>
+  <script src="/static/js/gm.js?v=3" defer></script>
 </body>
 </html>

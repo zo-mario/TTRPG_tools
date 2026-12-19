@@ -1,6 +1,6 @@
 /* ==========================================================================
-   Catalogo condiviso di icone/disegni vettoriali SVG per i token.
-   Ogni icona scala nitidamente a qualsiasi dimensione di token senza sfocarsi.
+   Catalogo condiviso di icone/disegni vettoriali SVG per Token e Oggetti/Ostacoli.
+   Ogni icona scala nitidamente a qualsiasi dimensione senza sfocarsi.
    ========================================================================== */
 
 (function initTokenIcons(global) {
@@ -107,11 +107,157 @@
     },
   ];
 
-  const ICON_MAP = new Map(TOKEN_ICON_CATALOG.map((item) => [item.id, item]));
+  // Catalogo ostacoli e oggetti interagibili per la mappa combattimento
+  const PROP_CATALOG = [
+    {
+      id: "wall",
+      label: "Muro / Barriera",
+      category: "obstacle",
+      shape: "rect",
+      color: "#64748b",
+      width_ft: 15,
+      height_ft: 2.5,
+      inactiveLabel: "",
+      activeLabel: "Distrutto",
+      body: '<rect x="3" y="5" width="18" height="14" rx="1"/><path d="M3 10h18"/><path d="M3 15h18"/><path d="M9 5v5"/><path d="M15 10v5"/><path d="M9 15v4"/>',
+    },
+    {
+      id: "pillar",
+      label: "Pilastro",
+      category: "obstacle",
+      shape: "circle",
+      color: "#94a3b8",
+      width_ft: 5,
+      height_ft: 5,
+      inactiveLabel: "",
+      activeLabel: "Crollato",
+      body: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/>',
+    },
+    {
+      id: "rock",
+      label: "Roccia / Masso",
+      category: "obstacle",
+      shape: "circle",
+      color: "#78716c",
+      width_ft: 7,
+      height_ft: 6,
+      inactiveLabel: "",
+      activeLabel: "Spostata",
+      body: '<path d="M5 17 3 11l5-6h8l5 5-2 7H5z"/>',
+    },
+    {
+      id: "tree",
+      label: "Albero",
+      category: "obstacle",
+      shape: "circle",
+      color: "#15803d",
+      width_ft: 10,
+      height_ft: 10,
+      inactiveLabel: "",
+      activeLabel: "Abbattuto",
+      body: '<circle cx="12" cy="11" r="7"/><path d="M12 18v3"/><path d="M9 11l3-3 3 3"/>',
+    },
+    {
+      id: "crate",
+      label: "Cassa / Copertura",
+      category: "obstacle",
+      shape: "rect",
+      color: "#a16207",
+      width_ft: 5,
+      height_ft: 5,
+      inactiveLabel: "",
+      activeLabel: "Rotta",
+      body: '<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 4l16 16"/><path d="M20 4 4 20"/>',
+    },
+    {
+      id: "water",
+      label: "Acqua / Fossa",
+      category: "obstacle",
+      shape: "rect",
+      color: "#0284c7",
+      width_ft: 15,
+      height_ft: 10,
+      inactiveLabel: "",
+      activeLabel: "Prosciugata",
+      body: '<path d="M3 9c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M3 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/>',
+    },
+    {
+      id: "door",
+      label: "Porta",
+      category: "interactive",
+      shape: "rect",
+      color: "#b45309",
+      width_ft: 6,
+      height_ft: 2.2,
+      inactiveLabel: "Chiusa",
+      activeLabel: "Aperta",
+      body: '<rect x="5" y="3" width="14" height="18" rx="1"/><circle cx="15" cy="12" r="1.2" fill="currentColor"/>',
+    },
+    {
+      id: "chest",
+      label: "Forziere",
+      category: "interactive",
+      shape: "rect",
+      color: "#d97706",
+      width_ft: 4.5,
+      height_ft: 3.5,
+      inactiveLabel: "Chiuso",
+      activeLabel: "Aperto",
+      body: '<rect x="3" y="7" width="18" height="12" rx="2"/><path d="M3 12h18"/><path d="M10 12v2.5h4V12"/>',
+    },
+    {
+      id: "lever",
+      label: "Leva / Interruttore",
+      category: "interactive",
+      shape: "circle",
+      color: "#ca8a04",
+      width_ft: 3.5,
+      height_ft: 3.5,
+      inactiveLabel: "Spenta",
+      activeLabel: "Attiva",
+      body: '<path d="M6 19h12"/><path d="M12 19V8"/><circle cx="12" cy="6" r="2.5"/>',
+    },
+    {
+      id: "trap",
+      label: "Trappola",
+      category: "interactive",
+      shape: "circle",
+      color: "#dc2626",
+      width_ft: 5,
+      height_ft: 5,
+      inactiveLabel: "Armata",
+      activeLabel: "Scattata",
+      body: '<path d="M12 3 21 19H3L12 3z"/><path d="M12 9v5"/><circle cx="12" cy="16.5" r="0.9" fill="currentColor"/>',
+    },
+    {
+      id: "fire",
+      label: "Fuoco / Braciere",
+      category: "interactive",
+      shape: "circle",
+      color: "#ea580c",
+      width_ft: 5,
+      height_ft: 5,
+      inactiveLabel: "Spento",
+      activeLabel: "Acceso",
+      body: '<path d="M12 3c2 3.5 5.5 6 5.5 10.5a5.5 5.5 0 1 1-11 0c0-2.8 1.5-5 3-6.5 0 2 1 3 2 3 0-2.5 0-4.5.5-7z"/>',
+    },
+    {
+      id: "portal",
+      label: "Portale / Altare",
+      category: "interactive",
+      shape: "circle",
+      color: "#9333ea",
+      width_ft: 8,
+      height_ft: 8,
+      inactiveLabel: "Inattivo",
+      activeLabel: "Attivo",
+      body: '<circle cx="12" cy="12" r="8"/><path d="M12 6a6 6 0 0 1 0 12 4 4 0 0 1 0-8 2 2 0 0 1 0 4"/>',
+    },
+  ];
 
-  /**
-   * Restituisce un elemento <svg> nitido per l'icona richiesta (o null se assente).
-   */
+  const ICON_MAP = new Map(TOKEN_ICON_CATALOG.map((item) => [item.id, item]));
+  const PROP_MAP = new Map(PROP_CATALOG.map((item) => [item.id, item]));
+
   function createTokenIconSvg(iconId, className = "token-icon-svg") {
     const entry = ICON_MAP.get(iconId);
     if (!entry) {
@@ -122,10 +268,55 @@
     return wrapper.firstElementChild;
   }
 
+  function createPropIconSvg(propKind, className = "prop-icon-svg") {
+    const entry = PROP_MAP.get(propKind);
+    if (!entry) {
+      return null;
+    }
+    const wrapper = document.createElement("span");
+    wrapper.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="${className}" aria-hidden="true">${entry.body}</svg>`;
+    return wrapper.firstElementChild;
+  }
+
+  function getPropPreset(propKind) {
+    return PROP_MAP.get(propKind) || PROP_CATALOG[0];
+  }
+
+  function getPropStateText(prop) {
+    if (prop.state_label && prop.state_label.trim()) {
+      return prop.state_label.trim();
+    }
+    const preset = PROP_MAP.get(prop.kind);
+    if (!preset) {
+      return "";
+    }
+    return prop.active ? preset.activeLabel : preset.inactiveLabel;
+  }
+
   /**
-   * Sceglie automaticamente testo/icona scura o chiara in base alla luminosità
-   * del colore di sfondo del token, così il contrasto resta sempre elevato.
+   * Costruisce un URL valido per asset locali (supporta sia file in radice sia sottocartelle).
    */
+  function buildAssetUrl(category, relativePath) {
+    const encoded = String(relativePath || "")
+      .split("/")
+      .map((seg) => encodeURIComponent(seg))
+      .join("/");
+    return `/assets/${category}/${encoded}`;
+  }
+
+  /**
+   * Estrae la sezione (nome sottocartella) o "" se l'asset è nella cartella radice Generali.
+   */
+  function getAssetSection(relativePath) {
+    const idx = String(relativePath || "").indexOf("/");
+    return idx === -1 ? "" : relativePath.slice(0, idx);
+  }
+
+  function getAssetBasename(relativePath) {
+    const parts = String(relativePath || "").split("/");
+    return parts[parts.length - 1] || relativePath;
+  }
+
   function getTokenInkColor(hexColor) {
     if (!hexColor || !/^#[0-9a-fA-F]{6}$/.test(hexColor)) {
       return "#090b10";
@@ -138,6 +329,13 @@
   }
 
   global.TOKEN_ICON_CATALOG = TOKEN_ICON_CATALOG;
+  global.PROP_CATALOG = PROP_CATALOG;
   global.createTokenIconSvg = createTokenIconSvg;
+  global.createPropIconSvg = createPropIconSvg;
+  global.getPropPreset = getPropPreset;
+  global.getPropStateText = getPropStateText;
+  global.buildAssetUrl = buildAssetUrl;
+  global.getAssetSection = getAssetSection;
+  global.getAssetBasename = getAssetBasename;
   global.getTokenInkColor = getTokenInkColor;
 })(window);

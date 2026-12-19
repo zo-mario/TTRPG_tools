@@ -1,8 +1,8 @@
 /* ==========================================================================
    Schermo Giocatori (/display)
-   Riceve aggiornamenti completi e delta leggeri (token_move / ruler_move)
-   via WebSocket, posizionando i token su GPU (translate3d) e sincronizzando
-   gli aggiornamenti con requestAnimationFrame.
+   Riceve stato completo e delta leggeri (token_move, prop_move, ruler_move)
+   via WebSocket, posizionando token e oggetti su GPU (translate3d) + rAF
+   e applicando le aree mascherate opache sopra mappa, oggetti e token.
    ========================================================================== */
 
 const stageEl = document.getElementById("display-stage");
@@ -11,7 +11,9 @@ const bgImageEl = document.getElementById("display-bg-image");
 const combatLayerEl = document.getElementById("display-combat-layer");
 const mapFrameEl = document.getElementById("display-map-frame");
 const mapImageEl = document.getElementById("display-map-image");
+const propLayerEl = document.getElementById("display-prop-layer");
 const tokenLayerEl = document.getElementById("display-token-layer");
+const maskLayerEl = document.getElementById("display-mask-layer");
 
 const rulerLayerEl = document.getElementById("display-ruler-layer");
 const rulerSvgEl = document.getElementById("display-ruler-svg");
@@ -28,10 +30,12 @@ const FEET_PER_METER = 3.28084;
 const FEET_PER_SQUARE = 5.0;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-// Cache DOM, dimensioni cornice e coda rAF per aggiornamenti fluidi a 60 FPS
+// Cache DOM e code rAF per rendering incrementale fluido
 const tokenNodes = new Map(); // tokenId -> { el, contentSignature, x, y }
-const pendingTokenMoves = new Map(); // tokenId -> { x, y }
-let pendingRulerUpdate = null; // null | { ruler }
+const propNodes = new Map(); // propId -> { el, contentSignature, x, y, rotation }
+const pendingTokenMoves = new Map();
+const pendingPropMoves = new Map();
+let pendingRulerUpdate = null;
 let rafScheduled = false;
 
 let currentMapRatio = DEFAULT_MAP_RATIO;
@@ -40,6 +44,7 @@ let frameHeight = 0;
 let lastState = null;
 let lastFearSignature = "";
 let lastRulerSignature = "";
+let lastMasksSignature = "";
 let lastCombatLayoutKey = "";
 let isShuttingDown = false;
 
@@ -61,19 +66,27 @@ function getTokenWidthPercent(diameterFt, state) {
   return ratio * 100;
 }
 
-/**
- * Posiziona un token tramite transform GPU (translate3d) evitando layout reflow.
- */
+function getPropSizePercent(prop, state) {
+  const mapWidthFt = Math.max(1, getMapWidthFt(state));
+  const mapHeightFt = Math.max(1, mapWidthFt / currentMapRatio);
+  const wPct = Math.max(0.8, Math.min(100, ((prop.width_ft || 5) / mapWidthFt) * 100));
+  const hPct = Math.max(0.8, Math.min(100, ((prop.height_ft || 5) / mapHeightFt) * 100));
+  return { wPct, hPct };
+}
+
 function positionTokenGpu(el, x, y) {
   const pxX = (x * frameWidth).toFixed(2);
   const pxY = (y * frameHeight).toFixed(2);
   el.style.transform = `translate3d(${pxX}px, ${pxY}px, 0) translate(-50%, -50%)`;
 }
 
-/**
- * Calcola il rettangolo esatto della mappa all'interno dello schermo giocatori
- * e riposiziona istantaneamente i token esistenti senza transizioni elastiche.
- */
+function positionPropGpu(el, x, y, rotation) {
+  const pxX = (x * frameWidth).toFixed(2);
+  const pxY = (y * frameHeight).toFixed(2);
+  const rot = rotation || 0;
+  el.style.transform = `translate3d(${pxX}px, ${pxY}px, 0) translate(-50%, -50%) rotate(${rot}deg)`;
+}
+
 function fitMapFrame() {
   const stageW = combatLayerEl.clientWidth;
   const stageH = combatLayerEl.clientHeight;
@@ -93,13 +106,17 @@ function fitMapFrame() {
   mapFrameEl.style.width = `${frameWidth}px`;
   mapFrameEl.style.height = `${frameHeight}px`;
 
-  // Disattiva temporaneamente la transizione così un resize non fa "scivolare" i token
   tokenLayerEl.classList.add("no-transition");
+  propLayerEl.classList.add("no-transition");
   for (const entry of tokenNodes.values()) {
     positionTokenGpu(entry.el, entry.x, entry.y);
   }
+  for (const entry of propNodes.values()) {
+    positionPropGpu(entry.el, entry.x, entry.y, entry.rotation);
+  }
   window.requestAnimationFrame(() => {
     tokenLayerEl.classList.remove("no-transition");
+    propLayerEl.classList.remove("no-transition");
   });
 }
 
@@ -275,12 +292,139 @@ function renderNarrativeScene(state) {
     return;
   }
 
-  const targetSrc = `/assets/backgrounds/${encodeURIComponent(state.background)}`;
+  const targetSrc = window.buildAssetUrl("backgrounds", state.background);
   if (bgImageEl.getAttribute("src") !== targetSrc) {
     bgImageEl.src = targetSrc;
   }
   bgImageEl.classList.remove("is-hidden");
 }
+
+/* --------------------------------------------------------------------------
+   Rendering Ostacoli e Oggetti interagibili (MapProp)
+   -------------------------------------------------------------------------- */
+
+function buildPropNode(prop, state) {
+  const el = document.createElement("div");
+  el.className = `map-prop kind-${prop.kind}`;
+  if (prop.active) {
+    el.classList.add("is-active-state");
+  }
+  el.dataset.propId = prop.id;
+  const { wPct, hPct } = getPropSizePercent(prop, state);
+  el.style.width = `${wPct}%`;
+  el.style.height = `${hPct}%`;
+  el.style.setProperty("--prop-color", prop.color);
+  el.style.setProperty("--prop-rot", `${prop.rotation || 0}deg`);
+  positionPropGpu(el, prop.x, prop.y, prop.rotation);
+
+  const body = document.createElement("div");
+  body.className = `prop-body shape-${prop.shape || "rect"}`;
+  body.style.setProperty("--prop-ink", window.getTokenInkColor(prop.color));
+
+  if (prop.image) {
+    const img = document.createElement("img");
+    img.src = window.buildAssetUrl("props", prop.image);
+    img.alt = prop.name;
+    body.appendChild(img);
+  } else {
+    const svg = window.createPropIconSvg(prop.kind);
+    if (svg) {
+      body.appendChild(svg);
+    }
+  }
+  el.appendChild(body);
+
+  // Per gli oggetti interagibili mostra anche nome e stato (es. "Porta · Aperta")
+  const stateText = window.getPropStateText(prop);
+  if (prop.category === "interactive" || stateText) {
+    const labelWrap = document.createElement("div");
+    labelWrap.className = "prop-label-wrap";
+
+    const nameTag = document.createElement("span");
+    nameTag.className = "prop-name-tag";
+    nameTag.textContent = prop.name;
+    labelWrap.appendChild(nameTag);
+
+    if (stateText) {
+      const stateTag = document.createElement("span");
+      stateTag.className = "prop-state-tag";
+      stateTag.textContent = stateText;
+      labelWrap.appendChild(stateTag);
+    }
+    el.appendChild(labelWrap);
+  }
+
+  return el;
+}
+
+function getPropContentSignature(prop) {
+  return JSON.stringify([
+    prop.name,
+    prop.category,
+    prop.kind,
+    prop.shape,
+    prop.color,
+    prop.image || null,
+    prop.active,
+    prop.state_label || "",
+  ]);
+}
+
+function reconcileProps(state) {
+  const props = state.props || [];
+  const nextIds = new Set(props.map((p) => p.id));
+
+  for (const [id, entry] of propNodes.entries()) {
+    if (!nextIds.has(id)) {
+      entry.el.remove();
+      propNodes.delete(id);
+    }
+  }
+
+  props.forEach((prop) => {
+    const contentSig = getPropContentSignature(prop);
+    const { wPct, hPct } = getPropSizePercent(prop, state);
+    const existing = propNodes.get(prop.id);
+
+    if (!existing) {
+      const el = buildPropNode(prop, state);
+      propLayerEl.appendChild(el);
+      propNodes.set(prop.id, {
+        el,
+        contentSignature: contentSig,
+        x: prop.x,
+        y: prop.y,
+        rotation: prop.rotation || 0,
+      });
+      return;
+    }
+
+    if (existing.contentSignature !== contentSig) {
+      const replacement = buildPropNode(prop, state);
+      existing.el.replaceWith(replacement);
+      propNodes.set(prop.id, {
+        el: replacement,
+        contentSignature: contentSig,
+        x: prop.x,
+        y: prop.y,
+        rotation: prop.rotation || 0,
+      });
+      return;
+    }
+
+    existing.x = prop.x;
+    existing.y = prop.y;
+    existing.rotation = prop.rotation || 0;
+    existing.el.style.width = `${wPct}%`;
+    existing.el.style.height = `${hPct}%`;
+    existing.el.style.setProperty("--prop-rot", `${existing.rotation}deg`);
+    positionPropGpu(existing.el, prop.x, prop.y, existing.rotation);
+  });
+}
+
+/* --------------------------------------------------------------------------
+   Rendering Token e Aree mascherate opache (MapMask)
+   -------------------------------------------------------------------------- */
 
 function buildTokenNode(token, state) {
   const el = document.createElement("div");
@@ -288,7 +432,6 @@ function buildTokenNode(token, state) {
   el.dataset.tokenId = token.id;
   el.style.width = `${getTokenWidthPercent(token.diameter_ft, state)}%`;
   el.style.setProperty("--token-color", token.color);
-  // Imposta subito il transform prima dell'inserimento nel DOM (niente scivolamento da 0,0)
   positionTokenGpu(el, token.x, token.y);
 
   const disc = document.createElement("div");
@@ -297,7 +440,7 @@ function buildTokenNode(token, state) {
 
   if (token.image) {
     const img = document.createElement("img");
-    img.src = `/assets/tokens/${encodeURIComponent(token.image)}`;
+    img.src = window.buildAssetUrl("tokens", token.image);
     img.alt = token.name;
     disc.appendChild(img);
   } else if (token.icon) {
@@ -395,9 +538,30 @@ function reconcileTokens(state) {
   });
 }
 
-/**
- * Applica gli spostamenti accodati in un unico frame di rendering (requestAnimationFrame).
- */
+function renderMasks(state) {
+  const masks = state.masks || [];
+  const sig = JSON.stringify(masks);
+  if (sig === lastMasksSignature) {
+    return;
+  }
+  lastMasksSignature = sig;
+  maskLayerEl.innerHTML = "";
+
+  masks.forEach((mask) => {
+    const el = document.createElement("div");
+    el.className = "map-mask";
+    el.style.left = `${mask.x * 100}%`;
+    el.style.top = `${mask.y * 100}%`;
+    el.style.width = `${mask.w * 100}%`;
+    el.style.height = `${mask.h * 100}%`;
+    maskLayerEl.appendChild(el);
+  });
+}
+
+/* --------------------------------------------------------------------------
+   Flush rAF per aggiornamenti delta (token_move, prop_move, ruler_move)
+   -------------------------------------------------------------------------- */
+
 function flushPendingVisualUpdates() {
   rafScheduled = false;
 
@@ -418,6 +582,25 @@ function flushPendingVisualUpdates() {
       }
     }
     pendingTokenMoves.clear();
+  }
+
+  if (pendingPropMoves.size > 0) {
+    for (const [propId, pos] of pendingPropMoves.entries()) {
+      const entry = propNodes.get(propId);
+      if (entry) {
+        entry.x = pos.x;
+        entry.y = pos.y;
+        positionPropGpu(entry.el, pos.x, pos.y, entry.rotation);
+      }
+      if (lastState && Array.isArray(lastState.props)) {
+        const target = lastState.props.find((p) => p.id === propId);
+        if (target) {
+          target.x = pos.x;
+          target.y = pos.y;
+        }
+      }
+    }
+    pendingPropMoves.clear();
   }
 
   if (pendingRulerUpdate !== null) {
@@ -449,7 +632,7 @@ function renderCombatScene(state) {
   const layoutChanged = layoutKey !== lastCombatLayoutKey;
 
   if (state.combat_map) {
-    const targetSrc = `/assets/maps/${encodeURIComponent(state.combat_map)}`;
+    const targetSrc = window.buildAssetUrl("maps", state.combat_map);
     mapFrameEl.classList.remove("map-frame-neutral");
     mapImageEl.classList.remove("is-hidden");
     if (mapImageEl.getAttribute("src") !== targetSrc) {
@@ -471,7 +654,9 @@ function renderCombatScene(state) {
     fitMapFrame();
   }
 
+  reconcileProps(state);
   reconcileTokens(state);
+  renderMasks(state);
   renderRuler(state, layoutChanged);
 }
 
@@ -489,6 +674,7 @@ mapImageEl.addEventListener("load", () => {
     currentMapRatio = mapImageEl.naturalWidth / mapImageEl.naturalHeight;
     fitMapFrame();
     if (lastState && lastState.mode === "combat") {
+      reconcileProps(lastState);
       renderRuler(lastState, true);
     }
   }
@@ -526,6 +712,11 @@ function connectWebSocket() {
       scheduleVisualFlush();
       return;
     }
+    if (message.type === "prop_move") {
+      pendingPropMoves.set(message.id, { x: message.x, y: message.y });
+      scheduleVisualFlush();
+      return;
+    }
     if (message.type === "ruler_move") {
       pendingRulerUpdate = { ruler: message.ruler };
       scheduleVisualFlush();
@@ -533,6 +724,7 @@ function connectWebSocket() {
     }
     if (message.type === "state" && message.state) {
       pendingTokenMoves.clear();
+      pendingPropMoves.clear();
       pendingRulerUpdate = null;
       renderState(message.state);
     }
