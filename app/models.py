@@ -4,6 +4,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.systems import DEFAULT_GAME_SYSTEM, GameSystem
+
 ViewMode = Literal["fear", "narrative", "combat"]
 FearSize = Literal["sm", "md", "lg"]
 TokenKind = Literal["pg", "enemy"]
@@ -11,6 +13,7 @@ DistanceUnit = Literal["ft", "m", "sq"]
 PropCategory = Literal["obstacle", "interactive"]
 PropShape = Literal["rect", "circle"]
 MaskStyle = Literal["black", "fog", "shadow", "arcane"]
+HpDisplayMode = Literal["hidden", "status", "bar", "numbers"]
 
 MAX_TOKEN_STATUSES = 10
 MAX_STATUS_LENGTH = 24
@@ -125,6 +128,22 @@ def _clean_statuses(values: list[str]) -> list[str]:
     return cleaned
 
 
+def compute_hp_status_label(hp_current: int | None, hp_max: int | None) -> str | None:
+    """Restituisce lo stato salute narrativo (stile D&D 5e) senza esporre numeri esatti."""
+    if hp_current is None or hp_max is None or hp_max <= 0:
+        return None
+    if hp_current <= 0:
+        return "A terra"
+    ratio = hp_current / hp_max
+    if ratio >= 1.0:
+        return "Illeso"
+    if ratio > 0.5:
+        return "Ferito"
+    if ratio > 0.25:
+        return "Sanguinante"
+    return "Critico"
+
+
 def _legacy_size_to_diameter_ft(legacy_size: float) -> float:
     """Converte la vecchia percentuale `size` (0.025..0.22) in diametro reale in piedi."""
     if legacy_size <= 0.05:
@@ -176,6 +195,12 @@ class Token(BaseModel):
     visible: bool = True
     show_name: bool = True
     statuses: list[str] = Field(default_factory=list)
+    # Campi opzionali D&D 5e (privati sul GM; filtrati su /display in base a hp_display)
+    hp_current: int | None = Field(default=None, ge=0, le=9999)
+    hp_max: int | None = Field(default=None, ge=1, le=9999)
+    hp_temp: int = Field(default=0, ge=0, le=999)
+    ac: int | None = Field(default=None, ge=1, le=99)
+    hp_display: HpDisplayMode = "hidden"
 
     @model_validator(mode="before")
     @classmethod
@@ -257,12 +282,35 @@ class MapRuler(BaseModel):
     visible_to_players: bool = True
 
 
+class InitiativeEntry(BaseModel):
+    """Voce singola nel tracker iniziativa (usato in D&D 5e e sistemi a turni)."""
+
+    id: str
+    name: str = Field(min_length=1, max_length=40)
+    kind: TokenKind = "pg"
+    initiative: int = Field(default=10, ge=-20, le=99)
+    token_id: str | None = None
+    visible: bool = True
+
+
+class InitiativeState(BaseModel):
+    """Stato del tracker iniziativa e round sincronizzato tra GM e Display."""
+
+    round: int = Field(default=1, ge=1, le=999)
+    active_entry_id: str | None = None
+    visible: bool = True
+    size: FearSize = "md"
+    entries: list[InitiativeEntry] = Field(default_factory=list)
+
+
 class SessionState(BaseModel):
     """Stato completo della sessione sincronizzato tra GM e Schermo Giocatori."""
 
     active_campaign_id: str | None = None
+    game_system: GameSystem = DEFAULT_GAME_SYSTEM
     mode: ViewMode = "fear"
     fear: FearSettings = Field(default_factory=FearSettings)
+    initiative: InitiativeState = Field(default_factory=InitiativeState)
     background: str | None = None
     combat_map: str | None = None
     map_scale_width: float = Field(
@@ -273,6 +321,7 @@ class SessionState(BaseModel):
     )
     map_scale_unit: DistanceUnit = "ft"
     show_token_names: bool = True
+    show_grid: bool = False
     ruler: MapRuler | None = None
     tokens: list[Token] = Field(default_factory=list)
     props: list[MapProp] = Field(default_factory=list)
@@ -293,12 +342,81 @@ class SessionState(BaseModel):
 
     def to_gm_payload(self) -> dict:
         """Restituisce lo stato completo destinato alla Console Master."""
-        return self.model_dump()
+        data = self.model_dump()
+        active_token_id = None
+        if self.initiative.active_entry_id:
+            for entry in self.initiative.entries:
+                if entry.id == self.initiative.active_entry_id:
+                    active_token_id = entry.token_id
+                    break
+        data["active_turn_token_id"] = active_token_id
+        return data
 
     def to_display_payload(self) -> dict:
-        """Restituisce lo stato filtrato per i giocatori (solo elementi visibili e maschere attive)."""
+        """Restituisce lo stato filtrato per i giocatori (privacy su nemici nascosti, PF e CA)."""
         data = self.model_dump()
-        data["tokens"] = [token for token in data["tokens"] if token["visible"]]
+        hidden_token_ids = {t.id for t in self.tokens if not t.visible}
+
+        # Filtra i token visibili e applica la privacy su CA e PF in base a hp_display
+        display_tokens: list[dict] = []
+        for token in data["tokens"]:
+            if not token["visible"]:
+                continue
+            token["ac"] = None
+            hp_mode = token.get("hp_display", "hidden")
+            hp_cur = token.get("hp_current")
+            hp_max = token.get("hp_max")
+            label = compute_hp_status_label(hp_cur, hp_max)
+            ratio = (
+                round(max(0.0, min(1.0, hp_cur / hp_max)), 3)
+                if (hp_cur is not None and hp_max is not None and hp_max > 0)
+                else None
+            )
+
+            if hp_mode == "hidden" or ratio is None:
+                token["hp_current"] = None
+                token["hp_max"] = None
+                token["hp_temp"] = 0
+                token["hp_label"] = None
+                token["hp_ratio"] = None
+            elif hp_mode == "status":
+                token["hp_current"] = None
+                token["hp_max"] = None
+                token["hp_temp"] = 0
+                token["hp_label"] = label
+                token["hp_ratio"] = None
+            elif hp_mode == "bar":
+                token["hp_current"] = None
+                token["hp_max"] = None
+                token["hp_temp"] = 0
+                token["hp_label"] = label
+                token["hp_ratio"] = ratio
+            else:  # "numbers"
+                token["hp_label"] = label
+                token["hp_ratio"] = ratio
+            display_tokens.append(token)
+        data["tokens"] = display_tokens
+
+        # Filtra l'iniziativa nascondendo sia voci nascoste sia voci legate a token nascosti
+        visible_entries: list[dict] = []
+        active_id = data["initiative"].get("active_entry_id")
+        active_token_id: str | None = None
+        active_is_visible = False
+        for entry in data["initiative"]["entries"]:
+            linked_id = entry.get("token_id")
+            if not entry.get("visible", True):
+                continue
+            if linked_id and linked_id in hidden_token_ids:
+                continue
+            visible_entries.append(entry)
+            if entry["id"] == active_id:
+                active_is_visible = True
+                active_token_id = linked_id
+        data["initiative"]["entries"] = visible_entries
+        if not active_is_visible:
+            data["initiative"]["active_entry_id"] = None
+        data["active_turn_token_id"] = active_token_id
+
         data["props"] = [prop for prop in data["props"] if prop["visible"]]
         data["masks"] = [mask for mask in data["masks"] if not mask["revealed"]]
         if self.ruler is not None and not self.ruler.visible_to_players:
@@ -322,6 +440,7 @@ class Scenario(BaseModel):
     map_scale_width: float = Field(default=120.0, gt=0.0, le=5000.0)
     map_scale_unit: DistanceUnit = "ft"
     show_token_names: bool = True
+    show_grid: bool = False
     tokens: list[Token] = Field(default_factory=list)
     props: list[MapProp] = Field(default_factory=list)
     masks: list[MapMask] = Field(default_factory=list)
@@ -356,6 +475,10 @@ class FearUpdateRequest(BaseModel):
     show_pips: bool | None = None
 
 
+class GameSystemUpdateRequest(BaseModel):
+    game_system: GameSystem
+
+
 class ModeUpdateRequest(BaseModel):
     mode: ViewMode
 
@@ -376,6 +499,7 @@ class MapScaleUpdateRequest(BaseModel):
 class MapOptionsUpdateRequest(BaseModel):
     show_token_names: bool | None = None
     show_prop_names: bool | None = None
+    show_grid: bool | None = None
 
 
 class RulerUpdateRequest(BaseModel):
@@ -394,6 +518,11 @@ class TokenCreateRequest(BaseModel):
     visible: bool = True
     show_name: bool | None = None
     statuses: list[str] = Field(default_factory=list)
+    hp_current: int | None = Field(default=None, ge=0, le=9999)
+    hp_max: int | None = Field(default=None, ge=1, le=9999)
+    hp_temp: int = Field(default=0, ge=0, le=999)
+    ac: int | None = Field(default=None, ge=1, le=99)
+    hp_display: HpDisplayMode = "hidden"
 
     @field_validator("icon")
     @classmethod
@@ -420,6 +549,14 @@ class TokenUpdateRequest(BaseModel):
     visible: bool | None = None
     show_name: bool | None = None
     statuses: list[str] | None = None
+    hp_current: int | None = Field(default=None, ge=0, le=9999)
+    hp_max: int | None = Field(default=None, ge=1, le=9999)
+    hp_temp: int | None = Field(default=None, ge=0, le=999)
+    hp_delta: int | None = Field(default=None, ge=-9999, le=9999)
+    clear_hp: bool = False
+    ac: int | None = Field(default=None, ge=1, le=99)
+    clear_ac: bool = False
+    hp_display: HpDisplayMode | None = None
     persist: bool = True
 
     def is_position_only(self) -> bool:
@@ -437,6 +574,14 @@ class TokenUpdateRequest(BaseModel):
                 self.visible is not None,
                 self.show_name is not None,
                 self.statuses is not None,
+                self.hp_current is not None,
+                self.hp_max is not None,
+                self.hp_temp is not None,
+                self.hp_delta is not None,
+                self.clear_hp,
+                self.ac is not None,
+                self.clear_ac,
+                self.hp_display is not None,
             ]
         )
         return has_coords and not other_changed
@@ -575,8 +720,36 @@ class AssetSectionCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=40)
 
 
+class InitiativeSettingsUpdateRequest(BaseModel):
+    round: int | None = Field(default=None, ge=1, le=999)
+    active_entry_id: str | None = None
+    clear_active: bool = False
+    visible: bool | None = None
+    size: FearSize | None = None
+
+
+class InitiativeEntryCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    kind: TokenKind = "pg"
+    initiative: int = Field(default=10, ge=-20, le=99)
+    token_id: str | None = None
+    visible: bool = True
+
+
+class InitiativeEntryUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=40)
+    kind: TokenKind | None = None
+    initiative: int | None = Field(default=None, ge=-20, le=99)
+    visible: bool | None = None
+
+
+class InitiativeImportRequest(BaseModel):
+    roll_enemies: bool = True
+
+
 class CampaignCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=60)
+    game_system: GameSystem = DEFAULT_GAME_SYSTEM
     copy_current: bool = False
 
 

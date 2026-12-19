@@ -17,6 +17,7 @@ from app.models import (
     SessionState,
     Token,
 )
+from app.systems import DEFAULT_GAME_SYSTEM, GameSystem
 
 logger = logging.getLogger(__name__)
 
@@ -101,10 +102,12 @@ class CampaignStore:
                 {
                     "id": camp.id,
                     "name": camp.name,
+                    "game_system": camp.state.game_system,
                     "token_count": len(camp.state.tokens),
                     "prop_count": len(camp.state.props),
                     "mask_count": len(camp.state.masks),
                     "fear_count": camp.state.fear.count,
+                    "initiative_count": len(camp.state.initiative.entries),
                     "scenarios": [
                         {
                             "id": sc.id,
@@ -130,8 +133,9 @@ class CampaignStore:
         name: str,
         current_state: SessionState,
         copy_current: bool = False,
+        game_system: GameSystem = DEFAULT_GAME_SYSTEM,
     ) -> Campaign:
-        """Crea una nuova campagna, le relative sottocartelle asset e ne salva lo stato."""
+        """Crea una nuova campagna con il sistema di gioco scelto e le sue cartelle asset."""
         # Prima salva la campagna precedente per non perdere eventuali modifiche
         self.sync_active_state(current_state)
 
@@ -146,10 +150,19 @@ class CampaignStore:
 
         if copy_current:
             new_state = current_state.model_copy(
-                deep=True, update={"active_campaign_id": slug, "ruler": None}
+                deep=True,
+                update={
+                    "active_campaign_id": slug,
+                    "game_system": game_system,
+                    "ruler": None,
+                },
             )
         else:
-            new_state = SessionState(active_campaign_id=slug)
+            new_state = SessionState(
+                active_campaign_id=slug,
+                game_system=game_system,
+                show_grid=(game_system == "dnd5e"),
+            )
 
         campaign = Campaign(id=slug, name=name.strip(), state=new_state, scenarios=[])
         self._collection.campaigns.append(campaign)
@@ -218,6 +231,7 @@ class CampaignStore:
             map_scale_width=state.map_scale_width,
             map_scale_unit=state.map_scale_unit,
             show_token_names=state.show_token_names,
+            show_grid=state.show_grid,
             tokens=[t.model_copy(deep=True) for t in state.tokens],
             props=[p.model_copy(deep=True) for p in state.props],
             masks=[m.model_copy(deep=True) for m in state.masks],
@@ -276,6 +290,7 @@ class CampaignStore:
                 "map_scale_width": scenario.map_scale_width,
                 "map_scale_unit": scenario.map_scale_unit,
                 "show_token_names": scenario.show_token_names,
+                "show_grid": scenario.show_grid,
                 "ruler": None,
                 "tokens": final_tokens,
                 "props": [MapProp.model_validate(p.model_dump()) for p in scenario.props],

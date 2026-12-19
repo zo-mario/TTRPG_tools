@@ -2,6 +2,7 @@
 
 import logging
 import os
+import random
 from collections.abc import Callable
 from pathlib import Path
 from uuid import uuid4
@@ -11,6 +12,10 @@ from pydantic import ValidationError
 from app.assets import AssetManager
 from app.models import (
     FearUpdateRequest,
+    InitiativeEntry,
+    InitiativeEntryCreateRequest,
+    InitiativeEntryUpdateRequest,
+    InitiativeSettingsUpdateRequest,
     MapMask,
     MapProp,
     MapRuler,
@@ -26,6 +31,7 @@ from app.models import (
     ViewMode,
     mask_bbox_from_points,
 )
+from app.systems import GameSystem
 
 logger = logging.getLogger(__name__)
 
@@ -145,6 +151,16 @@ class StateStore:
         self.save()
         return self._state
 
+    def set_game_system(self, game_system: GameSystem) -> SessionState:
+        self._state.game_system = game_system
+        self.save()
+        return self._state
+
+    def set_show_grid(self, show_grid: bool) -> SessionState:
+        self._state.show_grid = show_grid
+        self.save()
+        return self._state
+
     def set_background(self, background: str | None) -> SessionState:
         self._state.background = background
         self.save()
@@ -198,6 +214,15 @@ class StateStore:
             if payload.show_name is not None
             else self._state.show_token_names
         )
+        hp_max = payload.hp_max
+        hp_current = payload.hp_current
+        if hp_max is not None and hp_current is None:
+            hp_current = hp_max
+        elif hp_current is not None and hp_max is None and hp_current > 0:
+            hp_max = hp_current
+        if hp_max is not None and hp_current is not None:
+            hp_current = min(hp_current, hp_max)
+
         token = Token(
             id=uuid4().hex[:10],
             name=payload.name.strip(),
@@ -211,6 +236,11 @@ class StateStore:
             visible=payload.visible,
             show_name=show_name,
             statuses=payload.statuses,
+            hp_current=hp_current,
+            hp_max=hp_max,
+            hp_temp=payload.hp_temp,
+            ac=payload.ac,
+            hp_display=payload.hp_display,
         )
         self._state.tokens.append(token)
         self.save()
@@ -248,6 +278,46 @@ class StateStore:
         if payload.statuses is not None:
             token.statuses = payload.statuses
 
+        # Gestione PF / CA (D&D 5e): danno assorbe prima i PF temporanei
+        if payload.clear_hp:
+            token.hp_current = None
+            token.hp_max = None
+            token.hp_temp = 0
+        else:
+            if payload.hp_max is not None:
+                token.hp_max = payload.hp_max
+                if token.hp_current is None:
+                    token.hp_current = payload.hp_max
+                elif token.hp_current > token.hp_max:
+                    token.hp_current = token.hp_max
+            if payload.hp_current is not None:
+                token.hp_current = payload.hp_current
+                if token.hp_max is None and token.hp_current > 0:
+                    token.hp_max = token.hp_current
+                elif token.hp_max is not None and token.hp_current > token.hp_max:
+                    token.hp_current = token.hp_max
+            if payload.hp_temp is not None:
+                token.hp_temp = payload.hp_temp
+            if payload.hp_delta is not None and payload.hp_delta != 0:
+                if token.hp_current is None:
+                    token.hp_current = token.hp_max or 0
+                if payload.hp_delta < 0:
+                    damage = -payload.hp_delta
+                    absorbed = min(token.hp_temp, damage)
+                    token.hp_temp -= absorbed
+                    remaining = damage - absorbed
+                    token.hp_current = max(0, token.hp_current - remaining)
+                else:
+                    healed = token.hp_current + payload.hp_delta
+                    token.hp_current = min(token.hp_max, healed) if token.hp_max is not None else healed
+
+        if payload.clear_ac:
+            token.ac = None
+        elif payload.ac is not None:
+            token.ac = payload.ac
+        if payload.hp_display is not None:
+            token.hp_display = payload.hp_display
+
         if payload.persist:
             self.save()
         return token
@@ -257,12 +327,154 @@ class StateStore:
         self._state.tokens = [t for t in self._state.tokens if t.id != token_id]
         removed = len(self._state.tokens) < before
         if removed:
+            for entry in self._state.initiative.entries:
+                if entry.token_id == token_id:
+                    entry.token_id = None
             self.save()
         return removed
 
     def clear_tokens(self) -> None:
         self._state.tokens = []
+        for entry in self._state.initiative.entries:
+            entry.token_id = None
         self.save()
+
+    # --- Tracker Iniziativa e Round (D&D 5e) ---
+
+    def update_initiative_settings(
+        self, payload: InitiativeSettingsUpdateRequest
+    ) -> SessionState:
+        init = self._state.initiative
+        if payload.round is not None:
+            init.round = payload.round
+        if payload.clear_active:
+            init.active_entry_id = None
+        elif payload.active_entry_id is not None:
+            if any(e.id == payload.active_entry_id for e in init.entries):
+                init.active_entry_id = payload.active_entry_id
+        if payload.visible is not None:
+            init.visible = payload.visible
+        if payload.size is not None:
+            init.size = payload.size
+        self.save()
+        return self._state
+
+    def add_initiative_entry(self, payload: InitiativeEntryCreateRequest) -> InitiativeEntry:
+        entry = InitiativeEntry(
+            id=uuid4().hex[:10],
+            name=payload.name.strip(),
+            kind=payload.kind,
+            initiative=payload.initiative,
+            token_id=payload.token_id,
+            visible=payload.visible,
+        )
+        self._state.initiative.entries.append(entry)
+        self.save()
+        return entry
+
+    def update_initiative_entry(
+        self, entry_id: str, payload: InitiativeEntryUpdateRequest
+    ) -> InitiativeEntry | None:
+        for entry in self._state.initiative.entries:
+            if entry.id == entry_id:
+                if payload.name is not None:
+                    entry.name = payload.name.strip()
+                if payload.kind is not None:
+                    entry.kind = payload.kind
+                if payload.initiative is not None:
+                    entry.initiative = payload.initiative
+                if payload.visible is not None:
+                    entry.visible = payload.visible
+                self.save()
+                return entry
+        return None
+
+    def remove_initiative_entry(self, entry_id: str) -> bool:
+        init = self._state.initiative
+        before = len(init.entries)
+        init.entries = [e for e in init.entries if e.id != entry_id]
+        removed = len(init.entries) < before
+        if removed:
+            if init.active_entry_id == entry_id:
+                init.active_entry_id = init.entries[0].id if init.entries else None
+            self.save()
+        return removed
+
+    def clear_initiative(self) -> SessionState:
+        init = self._state.initiative
+        init.round = 1
+        init.active_entry_id = None
+        init.entries = []
+        self.save()
+        return self._state
+
+    def sort_initiative(self) -> SessionState:
+        """Ordina l'iniziativa in senso decrescente (in parità: PG prima dei nemici)."""
+        init = self._state.initiative
+        init.entries.sort(
+            key=lambda e: (-e.initiative, 0 if e.kind == "pg" else 1, e.name.casefold())
+        )
+        if init.entries and not any(e.id == init.active_entry_id for e in init.entries):
+            init.active_entry_id = init.entries[0].id
+        self.save()
+        return self._state
+
+    def import_tokens_to_initiative(self, roll_enemies: bool = True) -> SessionState:
+        """Importa in iniziativa i token della mappa non ancora presenti nel tracker."""
+        init = self._state.initiative
+        existing_token_ids = {e.token_id for e in init.entries if e.token_id}
+        added_any = False
+        for token in self._state.tokens:
+            if token.id in existing_token_ids:
+                continue
+            score = random.randint(1, 20) if (roll_enemies and token.kind == "enemy") else 10
+            init.entries.append(
+                InitiativeEntry(
+                    id=uuid4().hex[:10],
+                    name=token.name,
+                    kind=token.kind,
+                    initiative=score,
+                    token_id=token.id,
+                    visible=token.visible,
+                )
+            )
+            added_any = True
+        if added_any:
+            self.sort_initiative()
+        else:
+            self.save()
+        return self._state
+
+    def step_initiative(self, direction: int = 1) -> SessionState:
+        """Avanza (+1) o torna indietro (-1) di un turno, aggiornando automaticamente il Round."""
+        init = self._state.initiative
+        if not init.entries:
+            init.active_entry_id = None
+            self.save()
+            return self._state
+
+        ids = [e.id for e in init.entries]
+        if init.active_entry_id not in ids:
+            init.active_entry_id = ids[0]
+            self.save()
+            return self._state
+
+        idx = ids.index(init.active_entry_id)
+        if direction >= 0:
+            next_idx = idx + 1
+            if next_idx >= len(ids):
+                next_idx = 0
+                init.round = min(999, init.round + 1)
+            init.active_entry_id = ids[next_idx]
+        else:
+            prev_idx = idx - 1
+            if prev_idx < 0:
+                prev_idx = len(ids) - 1
+                init.round = max(1, init.round - 1)
+            init.active_entry_id = ids[prev_idx]
+
+        self.save()
+        return self._state
 
     # --- Ostacoli e Oggetti interagibili (MapProp) ---
 

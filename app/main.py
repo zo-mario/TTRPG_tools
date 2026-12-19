@@ -33,6 +33,11 @@ from app.models import (
     CampaignCreateRequest,
     FearDeltaRequest,
     FearUpdateRequest,
+    GameSystemUpdateRequest,
+    InitiativeEntryCreateRequest,
+    InitiativeEntryUpdateRequest,
+    InitiativeImportRequest,
+    InitiativeSettingsUpdateRequest,
     MapOptionsUpdateRequest,
     MapScaleUpdateRequest,
     MapUpdateRequest,
@@ -48,6 +53,7 @@ from app.models import (
     TokenUpdateRequest,
 )
 from app.state import StateStore
+from app.systems import list_systems
 from app.ws_manager import ClientRole, ConnectionManager
 
 
@@ -303,6 +309,21 @@ def create_app(
     # API REST: stato, modalità, Paura, sfondo, mappa, scala, righello
     # -----------------------------------------------------------------------
 
+    @application.get("/api/systems")
+    async def get_systems() -> dict:
+        """Restituisce il catalogo dei sistemi di gioco registrati (Daggerheart, D&D 5e, ecc.)."""
+        return {"systems": list_systems()}
+
+    @application.put("/api/system")
+    async def update_game_system(payload: GameSystemUpdateRequest) -> dict:
+        """Cambia il sistema di gioco della campagna attiva."""
+        store.set_game_system(payload.game_system)
+        await ws_manager.broadcast_state(store.state)
+        return {
+            "state": store.state.to_gm_payload(),
+            "campaigns": campaigns.list_summary(store.state.active_campaign_id),
+        }
+
     @application.get("/api/state")
     async def get_state() -> dict:
         return {
@@ -365,6 +386,73 @@ def create_app(
             store.set_show_token_names(payload.show_token_names)
         if payload.show_prop_names is not None:
             store.set_show_prop_names(payload.show_prop_names)
+        if payload.show_grid is not None:
+            store.set_show_grid(payload.show_grid)
+        await ws_manager.broadcast_state(store.state)
+        return {"state": store.state.to_gm_payload()}
+
+    # -----------------------------------------------------------------------
+    # API REST: Tracker Iniziativa e Round (D&D 5e e sistemi a turni)
+    # -----------------------------------------------------------------------
+
+    @application.patch("/api/initiative")
+    async def update_initiative(payload: InitiativeSettingsUpdateRequest) -> dict:
+        store.update_initiative_settings(payload)
+        await ws_manager.broadcast_state(store.state)
+        return {"state": store.state.to_gm_payload()}
+
+    @application.post("/api/initiative/entries", status_code=201)
+    async def create_initiative_entry(payload: InitiativeEntryCreateRequest) -> dict:
+        entry = store.add_initiative_entry(payload)
+        await ws_manager.broadcast_state(store.state)
+        return {"entry": entry.model_dump(), "state": store.state.to_gm_payload()}
+
+    @application.patch("/api/initiative/entries/{entry_id}")
+    async def patch_initiative_entry(
+        entry_id: str, payload: InitiativeEntryUpdateRequest
+    ) -> dict:
+        entry = store.update_initiative_entry(entry_id, payload)
+        if entry is None:
+            raise HTTPException(status_code=404, detail="Voce iniziativa non trovata.")
+        await ws_manager.broadcast_state(store.state)
+        return {"entry": entry.model_dump(), "state": store.state.to_gm_payload()}
+
+    @application.delete("/api/initiative/entries/{entry_id}")
+    async def delete_initiative_entry(entry_id: str) -> dict:
+        if not store.remove_initiative_entry(entry_id):
+            raise HTTPException(status_code=404, detail="Voce iniziativa non trovata.")
+        await ws_manager.broadcast_state(store.state)
+        return {"state": store.state.to_gm_payload()}
+
+    @application.delete("/api/initiative/entries")
+    async def clear_initiative_entries() -> dict:
+        store.clear_initiative()
+        await ws_manager.broadcast_state(store.state)
+        return {"state": store.state.to_gm_payload()}
+
+    @application.post("/api/initiative/import-tokens")
+    async def import_initiative_tokens(
+        payload: InitiativeImportRequest = InitiativeImportRequest(),
+    ) -> dict:
+        store.import_tokens_to_initiative(roll_enemies=payload.roll_enemies)
+        await ws_manager.broadcast_state(store.state)
+        return {"state": store.state.to_gm_payload()}
+
+    @application.post("/api/initiative/sort")
+    async def sort_initiative_entries() -> dict:
+        store.sort_initiative()
+        await ws_manager.broadcast_state(store.state)
+        return {"state": store.state.to_gm_payload()}
+
+    @application.post("/api/initiative/next")
+    async def next_initiative_turn() -> dict:
+        store.step_initiative(1)
+        await ws_manager.broadcast_state(store.state)
+        return {"state": store.state.to_gm_payload()}
+
+    @application.post("/api/initiative/prev")
+    async def prev_initiative_turn() -> dict:
+        store.step_initiative(-1)
         await ws_manager.broadcast_state(store.state)
         return {"state": store.state.to_gm_payload()}
 
@@ -521,6 +609,7 @@ def create_app(
             name=payload.name,
             current_state=store.state,
             copy_current=payload.copy_current,
+            game_system=payload.game_system,
         )
         store.replace_state(campaign.state.model_copy(deep=True))
         store.reconcile_assets(assets)
